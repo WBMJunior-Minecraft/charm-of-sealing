@@ -1,0 +1,48 @@
+modLoader="javafml"
+loaderVersion="[1,)"
+license="MIT"
+issueTrackerURL="https://github.com/wbmjunior/charm-of-sealing/issues"
+
+[[mods]]
+modId="charmofsealing"
+version="2.0.3"
+displayName="Charm of Sealing"
+authors="WBMJunior"
+description='''
+A configurable charm that seals your own attributes at limits you choose.
+
+Right-click the charm to open it. Pick a stat, set a ceiling (or a floor), and
+activate. Seals live on the charm itself, so you can keep several presets and
+hand one to a friend.
+
+Composite seals cover whole capabilities - Swimming, Flight, Reach and so on -
+including the effects and abilities that a single attribute cap cannot reach.
+'''
+
+[[dependencies.charmofsealing]]
+    modId="neoforge"
+    type="required"
+    versionRange="[21.1.221,)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.charmofsealing]]
+    modId="minecraft"
+    type="required"
+    versionRange="[1.21,1.21.2)"
+    ordering="NONE"
+    side="BOTH"
+
+[[dependencies.charmofsealing]]
+    modId="curios"
+    type="optional"
+    versionRange="[9,)"
+    ordering="AFTER"
+    side="BOTH"
+
+[[dependencies.charmofsealing]]
+    modId="apothic_attributes"
+    type="optional"
+    versionRange="[2.9,)"
+    ordering="AFTER"
+    side="BOTH"

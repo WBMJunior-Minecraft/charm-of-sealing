@@ -1,0 +1,7 @@
+{
+  "parent": "minecraft:item/generated",
+  "textures": {
+    "layer0": "charmofsealing:item/charm_of_sealing",
+    "layer1": "charmofsealing:item/charm_of_sealing_gem"
+  }
+}
