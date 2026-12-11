@@ -14,7 +14,7 @@ Every build starts a test server on both loaders that runs an in-game self-test:
 
 ## Supported versions
 
-Minecraft 26.1.x, 26.2, 26.3 and 26.4, each on Fabric (with Fabric API) and NeoForge. Curios is optional on NeoForge for 26.1.x to 26.3; there is no Curios build for 26.4 yet, so there the charm works from your inventory and off hand. Apothic Attributes is optional; its attributes show up when it's installed.
+Minecraft 26.1.x, 26.2, 26.3 and 26.4, each on Fabric (with Fabric API) and NeoForge. Curios is optional on NeoForge for 26.1.x to 26.3; there is no Curios build for 26.4 yet, so there the charm works from your inventory and off hand. Apothic Attributes is optional on NeoForge; its attributes show up when it's installed (it has a build for 26.1.x so far).
 
 ## Building
 

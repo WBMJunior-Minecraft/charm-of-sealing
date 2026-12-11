@@ -16,3 +16,4 @@ Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.
 
 ### Notes
 - On Fabric there is no creative flight attribute, so the Flight seal has nothing to cap unless another mod adds a flight attribute.
+- Apothic Attributes stays optional on NeoForge. It has a build for 26.1.x so far; on other versions the presets simply skip its stats.
