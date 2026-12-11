@@ -10,7 +10,7 @@ This first commit is version 2.0.3 for NeoForge on Minecraft 1.21.1, recovered b
 
 ## License
 
-LGPL-3.0-only. See [COPYING.LESSER](COPYING.LESSER) and [COPYING](COPYING). You can use the mod in any modpack or server, and if you change its code and share the result, those changes stay under the same license.
+LGPL-3.0-only. See [LICENSE](LICENSE) for the LGPL-3.0 terms and [COPYING](COPYING) for the GPL-3.0 text they build on. You can use the mod in any modpack or server, and if you change its code and share the result, those changes stay under the same license.
 
 ---
 
