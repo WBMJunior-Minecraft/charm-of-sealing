@@ -150,7 +150,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private int dockY;
     private int dockH;
     private int footerY;
-    private int controlsLabelW;
+    private int editorNameRight;
 
     public SealingScreen(SealingMenu menu, Inventory inventory, Component title) {
         super(title);
@@ -250,24 +250,39 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
 
         Component removeLabel = Component.translatable("charmofsealing.screen.remove");
         int removeW = ChipButton.widthFor(font, removeLabel);
-        removeButton = main(new ChipButton(R - removeW, dockY + 3, removeW, 14, removeLabel, b -> removeSelected()));
+        // The editor: inside the dock, 5 pixels in from its border.
+        int innerL = L + 5;
+        int innerR = R - 5;
+        removeButton = main(new ChipButton(innerR - removeW, dockY + 3, removeW, 14, removeLabel, b -> removeSelected()));
         removeButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.remove.tip")));
-        controlsLabelW = Math.max(font.width(Component.translatable("charmofsealing.screen.ceiling")),
+        int labelW = Math.max(font.width(Component.translatable("charmofsealing.screen.ceiling")),
                 font.width(Component.translatable("charmofsealing.screen.floor"))) + 5;
-        int boxX = L + controlsLabelW;
+        int boxX = innerL + labelW;
         int boxW = 52;
         Component currentLabel = Component.translatable("charmofsealing.screen.current");
         int currentW = ChipButton.widthFor(font, currentLabel);
-        Component longUnit = Component.translatable("charmofsealing.screen.unit.percent");
-        int unitW = Math.max(ChipButton.widthFor(font, longUnit), ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.unit.value")));
-        int roomForUnit = R - currentW - 3 - (boxX + boxW + 3);
-        if (unitW > roomForUnit) unitW = Math.max(20, roomForUnit);
+        int unitW = Math.max(ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.unit.percent")),
+                ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.unit.value")));
         int controlsY = dockY + 30;
+        int currentX;
+        int currentY;
+        if (boxX + boxW + 3 + unitW + 3 + currentW <= innerR) {
+            // Wide: [box] [unit] ... [Current] on one row.
+            currentX = innerR - currentW;
+            currentY = controlsY;
+        } else {
+            // Narrow: Current moves up next to Remove, and the box gives up some width for the unit button.
+            currentX = innerR - removeW - 3 - currentW;
+            currentY = dockY + 3;
+            boxW = Clamp.of(innerR - unitW - 3 - boxX, 34, 52);
+            unitW = Math.max(20, Math.min(unitW, innerR - (boxX + boxW + 3)));
+        }
+        editorNameRight = Math.min(currentY == controlsY ? innerR : currentX, removeButton.getX()) - 6;
         ceilingBox = main(new FilteredEditBox(font, boxX, controlsY, boxW, 14, Component.translatable("charmofsealing.screen.ceiling")));
         ceilingBox.setMaxLength(12);
         ceilingBox.setFilteredResponder(this::onCeilingTyped);
         unitChip = main(new ChipButton(boxX + boxW + 3, controlsY, unitW, 14, Component.empty(), b -> switchUnit()));
-        currentButton = main(new ChipButton(R - currentW, controlsY, currentW, 14, currentLabel, b -> sealAtCurrent()));
+        currentButton = main(new ChipButton(currentX, currentY, currentW, 14, currentLabel, b -> sealAtCurrent()));
         floorBox = main(new FilteredEditBox(font, boxX, controlsY + 16, boxW, 14, Component.translatable("charmofsealing.screen.floor")));
         floorBox.setMaxLength(12);
         floorBox.setInputFilter(SealingScreen::isNumberPrefix);
@@ -277,8 +292,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         Component allowLabel = Component.translatable("charmofsealing.screen.allowed");
         Component blockLabel = Component.translatable("charmofsealing.screen.blocked");
         int allowW = ChipButton.widthFor(font, allowLabel);
-        allowChip = main(new ChipButton(L, controlsY, allowW, 14, allowLabel, b -> setBlocked(false)));
-        blockChip = main(new ChipButton(L + allowW + 3, controlsY, ChipButton.widthFor(font, blockLabel), 14, blockLabel, b -> setBlocked(true)));
+        allowChip = main(new ChipButton(innerL, controlsY, allowW, 14, allowLabel, b -> setBlocked(false)));
+        blockChip = main(new ChipButton(innerL + allowW + 3, controlsY, ChipButton.widthFor(font, blockLabel), 14, blockLabel, b -> setBlocked(true)));
         allowChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.allowed.tip")));
         blockChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.blocked.tip")));
 
@@ -1168,7 +1183,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             return;
         }
         Row row = selected;
-        int nameRight = removeButton.getX() - 6;
+        int nameRight = editorNameRight;
         String name = font.plainSubstrByWidth(row.name, nameRight - innerL);
         g.text(font, name, innerL, y + 6, COL_BRASS, false);
         if (showIds) {
