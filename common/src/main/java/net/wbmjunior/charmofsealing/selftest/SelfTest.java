@@ -162,16 +162,16 @@ public final class SelfTest {
                     id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(10.0))).withActive(true));
         });
         then(3, "ceiling seals apply", () -> {
-            check("movement speed is capped at 0.05", near(value(alice, Attributes.MOVEMENT_SPEED), 0.05));
-            check("max health is capped at 10", near(value(alice, Attributes.MAX_HEALTH), 10.0));
+            checkNear("movement speed is capped at 0.05", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("max health is capped at 10", value(alice, Attributes.MAX_HEALTH), 10.0);
             check("the seal's modifier is on the attribute",
                     alice.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(SealingEnforcer.modifierIdFor(id(Attributes.MOVEMENT_SPEED))));
             ToggleCharmPayload.handle(new ToggleCharmPayload(InteractionHand.MAIN_HAND), alice);
             check("toggling switches the charm off", !CharmOfSealingItem.isActive(charm));
         });
         then(3, "seals lift when the charm is off", () -> {
-            check("movement speed is back to 0.1", near(value(alice, Attributes.MOVEMENT_SPEED), 0.1));
-            check("max health is back to 20", near(value(alice, Attributes.MAX_HEALTH), 20.0));
+            checkNear("movement speed is back to 0.1", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
+            checkNear("max health is back to 20", value(alice, Attributes.MAX_HEALTH), 20.0);
             check("the seal's modifier is gone",
                     !alice.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(SealingEnforcer.modifierIdFor(id(Attributes.MOVEMENT_SPEED))));
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
@@ -179,24 +179,26 @@ public final class SelfTest {
                     id(Attributes.LUCK), SealEntry.ofFloor(2.0))).withActive(true));
         });
         then(3, "ratio and old floor seals", () -> {
-            check("a 50% seal halves movement speed", near(value(alice, Attributes.MOVEMENT_SPEED), 0.05));
-            check("an old floor seal lifts luck from 0 to 2", near(value(alice, Attributes.LUCK), 2.0));
+            checkNear("a 50% seal halves movement speed", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("an old floor seal lifts luck from 0 to 2", value(alice, Attributes.LUCK), 2.0);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY);
         });
         then(3, "seals removed from the charm lift", () -> {
-            check("luck is back to 0 once the seal is gone", near(value(alice, Attributes.LUCK), 0.0));
-            check("movement speed is back to 0.1 once the seal is gone", near(value(alice, Attributes.MOVEMENT_SPEED), 0.1));
+            checkNear("luck is back to 0 once the seal is gone", value(alice, Attributes.LUCK), 0.0);
+            checkNear("movement speed is back to 0.1 once the seal is gone", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
             alice.getAttribute(Attributes.ATTACK_DAMAGE).addTransientModifier(new AttributeModifier(SWORD, 5.0, AttributeModifier.Operation.ADD_VALUE));
             check("Strength can be applied while no charm is active", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0))).withActive(true));
         });
         then(3, "melee preset", () -> {
-            check("attack damage with a +5 weapon is capped at 1", near(value(alice, Attributes.ATTACK_DAMAGE), 1.0));
+            checkNear("attack damage with a +5 weapon is capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
             check("the melee seal removes an existing Strength effect", !alice.hasEffect(MobEffects.STRENGTH));
             boolean added = alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600));
             check("the melee seal blocks a new Strength effect", !added && !alice.hasEffect(MobEffects.STRENGTH));
             check("other effects still apply", alice.addEffect(new MobEffectInstance(MobEffects.SPEED, 600)));
+            // Speed would change movement speed for the checks below.
+            alice.removeAllEffects();
             alice.getAttribute(Attributes.ATTACK_DAMAGE).removeModifier(SWORD);
             updatePayload();
         });
@@ -223,11 +225,11 @@ public final class SelfTest {
                     id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.07))).withActive(true));
         });
         then(3, "charm in the off hand", () -> {
-            check("a charm in the off hand seals too", near(value(alice, Attributes.MOVEMENT_SPEED), 0.07));
+            checkNear("a charm in the off hand seals too", value(alice, Attributes.MOVEMENT_SPEED), 0.07);
             alice.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
         });
         then(3, "no charm", () -> {
-            check("dropping the charm lifts its seals", near(value(alice, Attributes.MOVEMENT_SPEED), 0.1));
+            checkNear("dropping the charm lifts its seals", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
             curiosSetup();
         });
         then(3, "curios", this::curiosCheck);
@@ -327,7 +329,7 @@ public final class SelfTest {
 
     private void curiosCheck() {
         if (curiosSlot == null) return;
-        check("a charm in the Curios charm slot seals too", near(value(alice, Attributes.MOVEMENT_SPEED), 0.06));
+        checkNear("a charm in the Curios charm slot seals too", value(alice, Attributes.MOVEMENT_SPEED), 0.06);
         curiosSlot.set(ItemStack.EMPTY);
     }
 
@@ -349,7 +351,7 @@ public final class SelfTest {
         check("old per-player caps move onto the charm on join", profile.ceiling(Identifier.withDefaultNamespace("max_health")).equals(Optional.of(8.0)));
         check("the old on/off switch carries over", profile.active());
         check("the old per-player data is cleared", CharmOfSealing.platform.legacyData(bob).map(PlayerSealingData::isEmpty).orElse(true));
-        check("the moved caps apply", near(value(bob, Attributes.MAX_HEALTH), 8.0));
+        checkNear("the moved caps apply", value(bob, Attributes.MAX_HEALTH), 8.0);
     }
 
     // ---- helpers
@@ -374,6 +376,12 @@ public final class SelfTest {
     private static double value(ServerPlayer player, Holder<Attribute> attribute) {
         AttributeInstance instance = player.getAttribute(attribute);
         return instance == null ? Double.NaN : instance.getValue();
+    }
+
+    private void checkNear(String what, double actual, double expected) {
+        boolean ok = near(actual, expected);
+        check(what, ok);
+        if (!ok) CharmOfSealing.LOG.error("CHARM SELFTEST   expected {} but was {}", expected, actual);
     }
 
     private static boolean near(double a, double b) {

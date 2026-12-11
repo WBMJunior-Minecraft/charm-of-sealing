@@ -23,7 +23,7 @@ final class FilteredEditBox extends EditBox {
         super.setResponder(this::changed);
     }
 
-    void setFilter(Predicate<String> filter) {
+    void setInputFilter(Predicate<String> filter) {
         this.filter = filter;
     }
 

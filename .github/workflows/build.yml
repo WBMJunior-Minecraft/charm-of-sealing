@@ -62,12 +62,15 @@ jobs:
               n=$(curl -sf "https://api.modrinth.com/v2/project/$project/version?loaders=%5B%22$loader%22%5D&game_versions=%5B%22${{ matrix.mc }}%22%5D" | grep -o '"version_number":"[^"]*"' | head -n 3 | tr '\n' ' ')
               echo "$project on $loader for ${{ matrix.mc }}: ${n:-no build found}"
             done
+            latest=$(curl -sf "https://api.modrinth.com/v2/project/$project" | grep -o '"game_versions":\[[^]]*\]' | grep -o '"[0-9][^"]*"' | tail -n 4 | tr '\n' ' ')
+            echo "$project newest Minecraft versions: ${latest:-project not found}"
           done
       - name: Run the self-test on a server for each loader
         env:
           CHARM_SELFTEST: "1"
         run: |
           set -u
+          fail=0
           for loader in fabric neoforge; do
             mkdir -p $loader/runs/server
             echo "eula=true" > $loader/runs/server/eula.txt
@@ -78,21 +81,22 @@ jobs:
             if [ "$loader" = neoforge ] && [ "${{ matrix.mc }}" != "26.4" ] && ! grep -q "CHARM SELFTEST Curios found" "$log"; then
               tail -n 150 "$log"
               echo "::error::Curios didn't load on the NeoForge test server for ${{ matrix.mc }}, so the charm slot wasn't tested"
-              exit 1
+              fail=1; continue
             fi
             if grep -q "CHARM SELFTEST FAIL" "$log"; then
               grep -E "CHARM SELFTEST (FAIL|error)" "$log"
               echo "::error::$loader self-test failed on ${{ matrix.mc }}"
-              exit 1
+              fail=1; continue
             fi
             if grep -q "CHARM SELFTEST PASSED" "$log"; then
               echo "$loader server started and every self-test check passed"
             else
               tail -n 200 "$log"
               echo "::error::$loader self-test didn't finish on ${{ matrix.mc }}"
-              exit 1
+              fail=1; continue
             fi
           done
+          exit $fail
       - uses: actions/upload-artifact@v4
         if: always()
         with:

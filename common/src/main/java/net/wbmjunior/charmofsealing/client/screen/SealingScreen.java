@@ -607,12 +607,12 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
                 .append(mode == Mode.PERCENT ? Component.empty() : Component.literal("\n").append(Component.translatable("charmofsealing.tooltip.mode.switch")))));
         syncing = true;
         if (mode == Mode.VALUE) {
-            box.setFilter(s -> s.isEmpty() || s.equals("-") || s.matches("-?\\d*\\.?\\d*"));
+            box.setInputFilter(s -> s.isEmpty() || s.equals("-") || s.matches("-?\\d*\\.?\\d*"));
             box.setHint(Component.translatable("charmofsealing.box.hint.value"));
             box.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.box.value")));
             box.setValue(seal.ceiling().map(SealingScreen::fmt).orElse(""));
         } else {
-            box.setFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
+            box.setInputFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
             box.setHint(Component.translatable("charmofsealing.box.hint.percent"));
             box.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.box.percent")));
             box.setValue(seal.ratio().map(r -> fmt(r * 100.0)).orElse(""));
