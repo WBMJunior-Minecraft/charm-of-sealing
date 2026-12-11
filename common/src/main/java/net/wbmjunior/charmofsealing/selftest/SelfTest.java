@@ -37,6 +37,7 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.crafting.Recipe;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
+import net.wbmjunior.charmofsealing.command.CharmCommand;
 import net.wbmjunior.charmofsealing.config.CharmConfig;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.LegacyMigration;
@@ -362,7 +363,10 @@ public final class SelfTest {
         } catch (java.io.IOException e) {
             check("the config file can be read: " + e, false);
         }
-        check("/charmofsealing reload is registered", server.getCommands().getDispatcher().getRoot().getChild(CharmOfSealing.MOD_ID) != null);
+        int before = CharmCommand.reloads;
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), CharmOfSealing.MOD_ID + " reload");
+        check("/charmofsealing reload rereads the config", CharmCommand.reloads == before + 1);
+        CharmConfig.setForTest(new CharmConfig());
         CharmConfig defaults = new CharmConfig();
         check("by default charms work from anywhere", !defaults.rules().charmSlotOnly());
         check("by default players can't set floors", !defaults.rules().allowFloors());

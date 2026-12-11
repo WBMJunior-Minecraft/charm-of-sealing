@@ -13,6 +13,9 @@ import net.wbmjunior.charmofsealing.config.CharmConfig;
 
 /** /charmofsealing reload: rereads the config file without a restart. Needs op level 3, like /suc reload. */
 public final class CharmCommand {
+    /** How many times the command has reloaded the config. The self-test runs it and checks this. */
+    public static int reloads;
+
     private CharmCommand() {}
 
     public static void register(CommandDispatcher<CommandSourceStack> dispatcher) {
@@ -23,6 +26,7 @@ public final class CharmCommand {
 
     private static int reload(CommandContext<CommandSourceStack> ctx) {
         String problem = CharmConfig.reload();
+        reloads++;
         for (ServerPlayer player : ctx.getSource().getServer().getPlayerList().getPlayers()) {
             CharmOfSealing.sendRules(player);
         }
