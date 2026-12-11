@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.clienttest;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
@@ -44,9 +45,9 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             // Open the picker with a real click on "+ Add a seal".
             AbstractWidget add = widget(ctx, "addButton");
             clickCentre(ctx, add, "the Add a seal button");
-            boolean addWorked = "PICK".equals(field(ctx, "view").toString());
-            if (!addWorked) directClick(ctx, add.getX() + add.getWidth() / 2, add.getY() + add.getHeight() / 2, "the Add a seal button");
-            check(ctx, "PICK".equals(field(ctx, "view").toString()), "+ Add a seal opens the picker");
+            if (!check(ctx, "PICK".equals(field(ctx, "view").toString()), "+ Add a seal opens the picker")) {
+                directClick(ctx, add.getX() + add.getWidth() / 2, add.getY() + add.getHeight() / 2, "the Add a seal button");
+            }
             ctx.takeScreenshot("charm-2-picker");
 
             // Click the first stat in the picker. Row 0 can be a group header, so click row 1 when it is.
@@ -55,10 +56,10 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             int rowY = pick.getY() + 1 + ROW_H + ROW_H / 2;
             clickAt(ctx, pick.getX() + 20, rowY, "a stat in the picker");
             ctx.takeScreenshot("charm-3-after-picking");
-            boolean pickWorked = workingSize(ctx) == working + 1;
-            if (!pickWorked) directClick(ctx, pick.getX() + 20, rowY, "a stat in the picker");
             check(ctx, "MAIN".equals(field(ctx, "view").toString()), "clicking a stat in the picker goes back to the seal list");
-            check(ctx, workingSize(ctx) == working + 1, "clicking a stat in the picker adds a seal for it");
+            if (!check(ctx, workingSize(ctx) == working + 1, "clicking a stat in the picker adds a seal for it")) {
+                directClick(ctx, pick.getX() + 20, rowY, "a stat in the picker");
+            }
 
             // Back in the main view, click the new seal in the list and check it stays selected.
             AbstractWidget seals = widget(ctx, "sealList");
@@ -98,7 +99,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
                     describe(mc.gui.screen(), mc.gui.screen().getChildAt(mx, my).orElse(null)));
         });
         LOG.info("CHARM CLIENTTEST clicking {} at {},{}: the screen sends a click there to {}", what, guiX, guiY, under);
-        ctx.getInput().pressMouse(0);
+        ctx.getInput().pressMouse(InputConstants.MOUSE_BUTTON_LEFT);
         ctx.waitTicks(3);
         LOG.info("CHARM CLIENTTEST after clicking {}: view {}, {} seals, focus on {}", what, field(ctx, "view"), workingSize(ctx),
                 ctx.computeOnClient(mc -> describe(mc.gui.screen(), mc.gui.screen().getFocused())));
@@ -107,8 +108,8 @@ public class SealingScreenClientTest implements FabricClientGameTest {
     /** Sends a click straight to the screen, skipping the mouse, to tell input problems from screen problems. */
     private static boolean directClick(ClientGameTestContext ctx, int guiX, int guiY, String what) {
         boolean handled = ctx.computeOnClient(mc -> mc.gui.screen().mouseClicked(
-                new MouseButtonEvent(guiX + 0.5, guiY + 0.5, new MouseButtonInfo(0, 0)), false));
-        ctx.runOnClient(mc -> mc.gui.screen().mouseReleased(new MouseButtonEvent(guiX + 0.5, guiY + 0.5, new MouseButtonInfo(0, 0))));
+                new MouseButtonEvent(guiX + 0.5, guiY + 0.5, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0)), false));
+        ctx.runOnClient(mc -> mc.gui.screen().mouseReleased(new MouseButtonEvent(guiX + 0.5, guiY + 0.5, new MouseButtonInfo(InputConstants.MOUSE_BUTTON_LEFT, 0))));
         ctx.waitTicks(2);
         LOG.info("CHARM CLIENTTEST sent a click on {} straight to the screen: handled {}, view {}, {} seals", what, handled,
                 field(ctx, "view"), workingSize(ctx));
@@ -130,13 +131,14 @@ public class SealingScreenClientTest implements FabricClientGameTest {
         return name;
     }
 
-    private static void check(ClientGameTestContext ctx, boolean ok, String what) {
+    private static boolean check(ClientGameTestContext ctx, boolean ok, String what) {
         if (ok) {
             LOG.info("CHARM CLIENTTEST ok: {}", what);
-            return;
+            return true;
         }
         LOG.error("CHARM CLIENTTEST FAIL: {}", what);
         failures.add(what);
+        return false;
     }
 
     private static int workingSize(ClientGameTestContext ctx) {

@@ -161,7 +161,7 @@ final class AttributeList extends CompatWidget {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !GuiCompat.isVisible(this) || !isMouseOver(event.x(), event.y())) return false;
-        if (event.button() != 0) return false;
+        if (!GuiCompat.isLeftClick(event)) return false;
         if (getMaxScroll() > 0 && event.x() >= barX() - 2) {
             int thumbH = thumbHeight();
             int top = thumbTop();
@@ -182,7 +182,7 @@ final class AttributeList extends CompatWidget {
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (!draggingBar || event.button() != 0) return false;
+        if (!draggingBar || !GuiCompat.isLeftClick(event)) return false;
         int max = getMaxScroll();
         if (max <= 0) return true;
         double travel = Math.max(1, height - thumbHeight());
