@@ -1,0 +1,15 @@
+{
+  "type": "minecraft:crafting_shaped",
+  "key": {
+    "N": "minecraft:netherite_ingot",
+    "X": "minecraft:nether_star"
+  },
+  "pattern": [
+    " N ",
+    "NXN",
+    " N "
+  ],
+  "result": {
+    "id": "charmofsealing:charm_of_sealing"
+  }
+}

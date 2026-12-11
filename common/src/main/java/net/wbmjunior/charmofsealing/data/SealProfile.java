@@ -1,0 +1,62 @@
+package net.wbmjunior.charmofsealing.data;
+
+import com.mojang.serialization.Codec;
+import com.mojang.serialization.codecs.RecordCodecBuilder;
+import io.netty.buffer.ByteBuf;
+import net.minecraft.network.codec.ByteBufCodecs;
+import net.minecraft.network.codec.StreamCodec;
+import net.minecraft.resources.Identifier;
+
+import java.util.HashMap;
+import java.util.Map;
+import java.util.Optional;
+
+/**
+ * Everything a charm carries: the seals by attribute id and whether the charm is switched on. It is
+ * stored on the item as the {@code charmofsealing:seal_profile} data component, the same id and
+ * layout as 2.0.3, so charms from older worlds keep their seals.
+ */
+public record SealProfile(Map<Identifier, SealEntry> seals, boolean active) {
+    public static final SealProfile EMPTY = new SealProfile(Map.of(), false);
+    public static final int MAX_SEALS = 512;
+    public static final Codec<SealProfile> CODEC = RecordCodecBuilder.create(i -> i.group(
+            Codec.unboundedMap(Identifier.CODEC, SealEntry.CODEC).fieldOf("seals").forGetter(SealProfile::seals),
+            Codec.BOOL.optionalFieldOf("active", false).forGetter(SealProfile::active)
+    ).apply(i, (seals, active) -> new SealProfile(AttributeIds.upgradeKeys(seals), active)));
+    public static final StreamCodec<ByteBuf, SealProfile> STREAM_CODEC = StreamCodec.composite(
+            ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, SealEntry.STREAM_CODEC, MAX_SEALS), SealProfile::seals,
+            ByteBufCodecs.BOOL, SealProfile::active,
+            SealProfile::new);
+
+    public SealProfile {
+        seals = Map.copyOf(seals);
+    }
+
+    public SealEntry entry(Identifier attribute) {
+        return seals.getOrDefault(attribute, SealEntry.EMPTY);
+    }
+
+    public Optional<Double> ceiling(Identifier attribute) {
+        return entry(attribute).ceiling();
+    }
+
+    public Optional<Double> floor(Identifier attribute) {
+        return entry(attribute).floor();
+    }
+
+    public SealProfile withActive(boolean value) {
+        return new SealProfile(seals, value);
+    }
+
+    public SealProfile withSeals(Map<Identifier, SealEntry> value) {
+        Map<Identifier, SealEntry> copy = new HashMap<>();
+        value.forEach((id, entry) -> {
+            if (!entry.isEmpty()) copy.put(id, entry);
+        });
+        return new SealProfile(copy, active);
+    }
+
+    public boolean hasSeals() {
+        return !seals.isEmpty();
+    }
+}

@@ -1,0 +1,76 @@
+package net.wbmjunior.charmofsealing;
+
+import net.minecraft.core.component.DataComponentType;
+import net.minecraft.resources.Identifier;
+import net.minecraft.server.MinecraftServer;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
+import net.wbmjunior.charmofsealing.data.LegacyMigration;
+import net.wbmjunior.charmofsealing.data.SealProfile;
+import net.wbmjunior.charmofsealing.event.SealingEnforcer;
+import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.platform.Platform;
+import net.wbmjunior.charmofsealing.selftest.SelfTest;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+
+import java.util.function.Supplier;
+
+/**
+ * Loader-independent entry points. The Fabric and NeoForge modules register the content, fill in the
+ * suppliers below and forward their events here, so the mod's behaviour lives in common code.
+ */
+public final class CharmOfSealing {
+    public static final String MOD_ID = "charmofsealing";
+    public static final Logger LOG = LoggerFactory.getLogger("Charm of Sealing");
+
+    /** Registry names. They match 2.0.3, so items and data from older worlds still load. */
+    public static final String CHARM_NAME = "charm_of_sealing";
+    public static final String SEAL_PROFILE_NAME = "seal_profile";
+    public static final String MENU_NAME = "sealing_menu";
+    public static final String LEGACY_DATA_NAME = "sealing_data";
+
+    public static Supplier<Item> charm;
+    public static Supplier<DataComponentType<SealProfile>> sealProfile;
+    public static Supplier<MenuType<SealingMenu>> menu;
+    public static Platform platform;
+
+    private CharmOfSealing() {}
+
+    public static Identifier id(String path) {
+        return Identifier.fromNamespaceAndPath(MOD_ID, path);
+    }
+
+    /** Called by the loader module once its content is registered. */
+    public static void init(Platform loaderPlatform) {
+        platform = loaderPlatform;
+    }
+
+    public static void onServerStarted(MinecraftServer server) {
+        SelfTest.onServerStarted(server);
+    }
+
+    /** Called at the end of every server tick. */
+    public static void onServerTick(MinecraftServer server) {
+        for (ServerPlayer player : server.getPlayerList().getPlayers()) {
+            SealingEnforcer.tick(player);
+        }
+        SelfTest.onServerTick(server);
+    }
+
+    public static void onPlayerJoin(ServerPlayer player) {
+        LegacyMigration.onLogin(player);
+    }
+
+    public static void onPlayerLeave(ServerPlayer player) {
+        SealingEnforcer.forget(player);
+    }
+
+    /** Whether a mob effect may be applied. False when an active charm seals that effect. */
+    public static boolean allowEffect(LivingEntity entity, MobEffectInstance effect) {
+        return SealingEnforcer.allowEffect(entity, effect);
+    }
+}
