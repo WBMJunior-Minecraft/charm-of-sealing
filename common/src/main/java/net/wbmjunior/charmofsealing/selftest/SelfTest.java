@@ -360,7 +360,8 @@ public final class SelfTest {
         UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
         GameProfile profile = new GameProfile(uuid, name);
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
-        ServerPlayer player = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault());
+        // A subclass marks it as a fake player, so NeoForge doesn't expect its login-time config sync.
+        ServerPlayer player = new ServerPlayer(server, server.overworld(), profile, ClientInformation.createDefault()) {};
         if (beforeJoin != null) beforeJoin.accept(player);
         Connection connection = new Connection(PacketFlow.SERVERBOUND);
         channels.add(new EmbeddedChannel(connection));
