@@ -59,7 +59,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             check(ctx, field(ctx, "selected") != null, "clicking a seal in the list selects it");
             ctx.takeScreenshot("charm-4-seal-selected");
 
-            ctx.runOnClient(mc -> mc.setScreen(null));
+            ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(2);
         }
         LOG.info("CHARM CLIENTTEST PASSED");
@@ -79,7 +79,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
         });
         ctx.getInput().setCursorPos(window[0], window[1]);
         ctx.waitTicks(2);
-        String under = ctx.computeOnClient(mc -> describe(mc.screen(), mc.screen().getChildAt(guiX + 0.5, guiY + 0.5).orElse(null)));
+        String under = ctx.computeOnClient(mc -> describe(mc.gui.screen(), mc.gui.screen().getChildAt(guiX + 0.5, guiY + 0.5).orElse(null)));
         LOG.info("CHARM CLIENTTEST clicking {} at {},{}: the screen sends the click to {}", what, guiX, guiY, under);
         ctx.getInput().pressMouse(0);
         ctx.waitTicks(3);
@@ -120,7 +120,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
 
     private static Object field(ClientGameTestContext ctx, String name) {
         return ctx.computeOnClient(mc -> {
-            Screen screen = mc.screen();
+            Screen screen = mc.gui.screen();
             if (!(screen instanceof SealingScreen)) throw new AssertionError("The charm's screen isn't open: " + screen);
             try {
                 Field f = SealingScreen.class.getDeclaredField(name);
