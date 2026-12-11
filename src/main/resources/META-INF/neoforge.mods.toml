@@ -1,13 +1,13 @@
 modLoader="javafml"
 loaderVersion="[1,)"
-license="MIT"
-issueTrackerURL="https://github.com/wbmjunior/charm-of-sealing/issues"
+license="LGPL-3.0-only"
+issueTrackerURL="https://github.com/WBMJunior-Minecraft/charm-of-sealing/issues"
 
 [[mods]]
 modId="charmofsealing"
 version="2.0.3"
 displayName="Charm of Sealing"
-authors="WBMJunior"
+authors="WBMJunior, Claude"
 description='''
 A configurable charm that seals your own attributes at limits you choose.
 
