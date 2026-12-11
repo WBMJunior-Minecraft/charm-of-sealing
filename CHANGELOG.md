@@ -2,7 +2,14 @@
 
 ## 3.0.0
 
-Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.1.x, 26.2, 26.3 and 26.4).
+Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.1.x, 26.2, 26.3 and 26.4), with a simpler charm screen, a tooltip that lists the seals, and a config file.
+
+### New
+- A friendlier charm screen. Presets and the on/off switch are up front, the list shows only the seals on this charm, and **+ Add a seal** opens a stat picker with search and groups (Movement, Combat, Health, Mining, Abilities, Magic, Other). Stats show their names instead of ids, with a short line on what each one does.
+- Editing a seal reads "Never higher than" (an exact value or a percentage of normal), shows your current value and says what the seal does to you right now. Saving, undoing and adding seals show a short message, and seals that are holding you back are highlighted.
+- The screen fits small windows and GUI scales, and works from the keyboard: arrow keys and Enter in the lists, Ctrl+F to add a seal, Ctrl+S to save, Delete to remove a seal, Esc to step back.
+- The charm's tooltip says whether it's on and lists its seals in plain words, like "Movement Speed: at most 0.1" or "Swimming: sealed". Hold Shift for the full list when it's long.
+- Config file `config/charmofsealing.json`: where the charm works (`anywhere` or only the `charm_slot`), whether players may set floors, stats that can't be sealed, and a client option to show stat ids in the screen. The server enforces its settings. `/charmofsealing reload` (permission level 3) rereads it.
 
 ### Changed
 - The charm now works on Fabric too, with no accessory mod needed. Keep it anywhere in your inventory or in your off hand.
@@ -11,8 +18,12 @@ Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.
 - Stats renamed by Minecraft 26.x (like `generic.movement_speed`, now `movement_speed`) are carried over on existing charms.
 
 ### Kept from 2.0.3
-- The charm, its recipe, per-stat ceilings, floors and percentage limits, the five composite seals (Swimming, Flight, Reach, Mining, Melee), presets stored on the charm, the on and off switch, and the settings screen with search, sorting and keyboard shortcuts.
+- The charm, its recipe, per-stat ceilings and percentage limits, the five composite seals (Swimming, Flight, Reach, Mining, Melee), seals stored on the charm, and the on and off switch.
+- Floors ("never lower than") saved by older versions keep working. Setting new floors is off unless the server turns on `allowFloors`.
 - Limits saved on players by versions before 2.0 are moved onto the player's charm the next time they join, as 2.0.3 did.
+
+### Removed
+- The screen's sort button and combining several stat groups with Ctrl or Shift. The picker groups stats instead, and search still accepts `@mod` and `!` (only sealed stats).
 
 ### Notes
 - On Fabric there is no creative flight attribute, so the Flight seal has nothing to cap unless another mod adds a flight attribute.

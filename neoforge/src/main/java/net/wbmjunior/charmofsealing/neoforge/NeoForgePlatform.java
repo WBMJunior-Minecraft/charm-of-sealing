@@ -4,14 +4,18 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
+import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.TooltipFlag;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.loading.FMLPaths;
 import net.neoforged.neoforge.attachment.IAttachmentHolder;
 import net.neoforged.neoforge.common.extensions.IAttributeExtension;
+import net.neoforged.neoforge.network.PacketDistributor;
 import net.wbmjunior.charmofsealing.data.PlayerSealingData;
 import net.wbmjunior.charmofsealing.platform.Platform;
 
+import java.nio.file.Path;
 import java.util.Optional;
 import java.util.function.Consumer;
 
@@ -49,6 +53,22 @@ final class NeoForgePlatform implements Platform {
     @Override
     public void sendToServer(CustomPacketPayload payload) {
         clientSender.accept(payload);
+    }
+
+    @Override
+    public void sendToPlayer(ServerPlayer player, CustomPacketPayload payload) {
+        if (player.connection != null && player.connection.hasChannel(payload)) PacketDistributor.sendToPlayer(player, payload);
+    }
+
+    @Override
+    public Path configDir() {
+        return FMLPaths.CONFIGDIR.get();
+    }
+
+    @Override
+    public Optional<String> modName(String modId) {
+        if (ModList.get() == null) return Optional.empty();
+        return ModList.get().getModContainerById(modId).map(mod -> mod.getModInfo().getDisplayName());
     }
 
     @Override

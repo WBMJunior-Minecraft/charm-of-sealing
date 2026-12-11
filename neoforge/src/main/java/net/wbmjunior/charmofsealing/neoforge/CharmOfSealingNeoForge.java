@@ -6,6 +6,7 @@ import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.common.NeoForge;
 import net.neoforged.neoforge.event.BuildCreativeModeTabContentsEvent;
+import net.neoforged.neoforge.event.RegisterCommandsEvent;
 import net.neoforged.neoforge.event.entity.living.MobEffectEvent;
 import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
@@ -15,6 +16,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
+import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
 import net.wbmjunior.charmofsealing.selftest.SelfTest;
@@ -40,6 +42,7 @@ public final class CharmOfSealingNeoForge {
         });
 
         IEventBus bus = NeoForge.EVENT_BUS;
+        bus.addListener(RegisterCommandsEvent.class, event -> CharmOfSealing.registerCommands(event.getDispatcher()));
         bus.addListener(ServerStartedEvent.class, event -> CharmOfSealing.onServerStarted(event.getServer()));
         bus.addListener(ServerTickEvent.Post.class, event -> CharmOfSealing.onServerTick(event.getServer()));
         bus.addListener(PlayerEvent.PlayerLoggedInEvent.class, event -> {
@@ -63,6 +66,8 @@ public final class CharmOfSealingNeoForge {
                 UpdateSealsPayload.handle(payload, player);
             }
         });
+        // Runs on the client thread and touches no client classes, so it can be registered on both sides.
+        registrar.playToClient(SealRulesPayload.TYPE, SealRulesPayload.STREAM_CODEC, (payload, context) -> SealRulesPayload.handle(payload));
         registrar.playToServer(ToggleCharmPayload.TYPE, ToggleCharmPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 ToggleCharmPayload.handle(payload, player);

@@ -1,5 +1,7 @@
 package net.wbmjunior.charmofsealing;
 
+import com.mojang.brigadier.CommandDispatcher;
+import net.minecraft.commands.CommandSourceStack;
 import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
@@ -8,15 +10,20 @@ import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.MenuType;
 import net.minecraft.world.item.Item;
+import net.wbmjunior.charmofsealing.command.CharmCommand;
+import net.wbmjunior.charmofsealing.config.CharmConfig;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.LegacyMigration;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.event.SealingEnforcer;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.platform.Platform;
 import net.wbmjunior.charmofsealing.selftest.SelfTest;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
+import java.util.function.BooleanSupplier;
 import java.util.function.Supplier;
 
 /**
@@ -37,6 +44,8 @@ public final class CharmOfSealing {
     public static Supplier<DataComponentType<SealProfile>> sealProfile;
     public static Supplier<MenuType<SealingMenu>> menu;
     public static Platform platform;
+    /** Whether Shift is held. The client entry points set this; on a server it's always false. */
+    public static BooleanSupplier shiftDown = () -> false;
 
     private CharmOfSealing() {}
 
@@ -47,6 +56,16 @@ public final class CharmOfSealing {
     /** Called by the loader module once its content is registered. */
     public static void init(Platform loaderPlatform) {
         platform = loaderPlatform;
+        CharmConfig.init(loaderPlatform.configDir());
+    }
+
+    public static void registerCommands(CommandDispatcher<CommandSourceStack> dispatcher) {
+        CharmCommand.register(dispatcher);
+    }
+
+    /** Sends the server's charm rules to a player, so their charm screen follows the config. */
+    public static void sendRules(ServerPlayer player) {
+        if (platform != null) platform.sendToPlayer(player, new SealRulesPayload(SealRules.server()));
     }
 
     public static void onServerStarted(MinecraftServer server) {
@@ -63,6 +82,7 @@ public final class CharmOfSealing {
 
     public static void onPlayerJoin(ServerPlayer player) {
         LegacyMigration.onLogin(player);
+        sendRules(player);
     }
 
     public static void onPlayerLeave(ServerPlayer player) {

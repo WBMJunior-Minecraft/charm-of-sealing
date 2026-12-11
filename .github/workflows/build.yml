@@ -33,6 +33,7 @@ jobs:
                 net/wbmjunior/charmofsealing/item/CharmOfSealingItem.class \
                 net/wbmjunior/charmofsealing/client/screen/SealingScreen.class \
                 net/wbmjunior/charmofsealing/selftest/SelfTest.class \
+                net/wbmjunior/charmofsealing/config/CharmConfig.class \
                 assets/charmofsealing/items/charm_of_sealing.json \
                 assets/charmofsealing/lang/en_us.json \
                 assets/charmofsealing/textures/item/charm_of_sealing.png \

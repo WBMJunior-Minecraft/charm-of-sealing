@@ -1,6 +1,7 @@
 package net.wbmjunior.charmofsealing.seal;
 
 import net.minecraft.resources.Identifier;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 
 import java.util.List;
@@ -45,9 +46,19 @@ public final class SealDefinitions {
 
     /** The presets in force: the charm is on and at least one of the preset's attributes is sealed. */
     public static List<CapabilitySeal> activeFor(SealProfile profile) {
+        return activeFor(profile, SealRules.DEFAULT);
+    }
+
+    /** The presets in force, counting only stats these rules allow to be sealed. */
+    public static List<CapabilitySeal> activeFor(SealProfile profile, SealRules rules) {
         if (!profile.active()) return List.of();
+        return sealedIn(profile, rules);
+    }
+
+    /** The presets this charm's seals touch, whether or not the charm is on. */
+    public static List<CapabilitySeal> sealedIn(SealProfile profile, SealRules rules) {
         return ALL.stream()
-                .filter(seal -> seal.attributes().stream().anyMatch(a -> !profile.entry(a).isEmpty()))
+                .filter(seal -> seal.attributes().stream().anyMatch(a -> rules.canSeal(a) && !profile.entry(a).isEmpty()))
                 .toList();
     }
 }

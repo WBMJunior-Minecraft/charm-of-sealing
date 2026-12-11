@@ -1,11 +1,13 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Button;
+import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
+import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
 import net.minecraft.client.input.KeyEvent;
+import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
@@ -15,6 +17,8 @@ import net.minecraft.world.entity.player.Inventory;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.client.compat.CompatScreen;
 import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
+import net.wbmjunior.charmofsealing.config.CharmConfig;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.event.SealingEnforcer;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
@@ -24,16 +28,15 @@ import net.wbmjunior.charmofsealing.seal.AttributeCatalog;
 import net.wbmjunior.charmofsealing.seal.CapabilitySeal;
 import net.wbmjunior.charmofsealing.seal.SealCategory;
 import net.wbmjunior.charmofsealing.seal.SealDefinitions;
+import net.wbmjunior.charmofsealing.seal.SealText;
 import org.jspecify.annotations.Nullable;
 
-import java.math.BigDecimal;
-import java.math.MathContext;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.EnumMap;
-import java.util.EnumSet;
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
 import java.util.Map;
@@ -42,109 +45,116 @@ import java.util.Optional;
 import java.util.Set;
 
 /**
- * The charm's settings screen: a filterable list of every attribute the player has, an editor dock
- * for the selected attribute's limit, presets, and save/revert. Changes stay on the screen until
- * Save sends them to the server.
+ * The charm's screen. It has two views in one panel.
+ *
+ * <p>The main view shows, top to bottom: the title with the charm's on/off switch, one line saying what
+ * the charm is doing, the preset buttons, the list of seals on this charm with an "Add a seal" button,
+ * the editor for the selected seal, and Save / Undo / Done.
+ *
+ * <p>"Add a seal" swaps the middle of the panel for the stat picker: a search box, group buttons and every
+ * stat the player can seal, with a description of the highlighted one. Picking a stat adds a seal at the
+ * player's current value and goes back to the main view with that seal ready to edit.
+ *
+ * <p>Changes stay on the screen until Save sends them to the server.
  */
-public class SealingScreen extends CompatScreen implements MenuAccess<SealingMenu> {
+public class SealingScreen extends CompatScreen implements MenuAccess<SealingMenu>, AttributeList.Owner {
     static final int ROW_H = AttributeList.ITEM_H;
-    private static final int CHROME_H = 130;
-    private static final int MIN_W = 312;
-    private static final int MAX_W = 440;
-    private static final int MIN_ROWS = 7;
-    private static final int MAX_ROWS = 24;
-    private static final int DOCK_H = 40;
-    static final int NOW_W = 52;
-    static final int LIMIT_W = 80;
     static final int COL_BRASS = 0xFFE8C27A;
     static final int COL_TEXT = 0xFFE6E6E6;
-    static final int COL_DIM = 0xFF8C8C8C;
-    static final int COL_MUTED = 0xFF6A6A6A;
+    static final int COL_DIM = 0xFF9A9A9A;
+    static final int COL_MUTED = 0xFF6E6E6E;
     static final int COL_PENDING = 0xFF7FD4FF;
     static final int COL_RULE = 0xFF3C3C3C;
     static final int COL_WARN = 0xFFE8A050;
     static final int COL_ERR = 0xFFFF6060;
-    static final int COL_VALUE = 0xFFBEBEBE;
-    private static final int COL_COUNT = 0xFF565656;
-    private static final int COL_CONFIRM = 0xFFC04040;
-    private static final int COL_CONFIRM_TEXT = 0xFFFFC0C0;
-    private static final int COL_PANEL = 0xF01A1A1A;
+    static final int COL_ON = 0xFF7FDB8A;
+    private static final int COL_ON_FILL = 0xFF1F3A24;
+    private static final int COL_PANEL = 0xF0181818;
     private static final int COL_FRAME = 0xFF5A5A5A;
-    private static final int COL_HEADER = 0xFF262626;
-    private static final int COL_DOCK = 0xFF171717;
-    private static final int[] TICKS = {0xFFC85050, 0xFFE07A3A, 0xFF5AB46E, 0xFF9A6FD9, 0xFF5A9BD4, 0xFF6A6A6A};
+    private static final int COL_HEADER = 0xFF242424;
+    private static final int COL_DOCK = 0xFF141414;
+    private static final int COL_CONFIRM = 0xFFC04040;
+    private static final int[] TICKS = {0xFF5A9BD4, 0xFFC85050, 0xFF5AB46E, 0xFFE0A03A, 0xFFD9D96F, 0xFF9A6FD9, 0xFF7A7A7A};
     private static final double EPS = 1.0E-9;
+    private static final int PAD = 8;
+    private static final int MIN_W = 236;
+    private static final int MAX_W = 360;
+    private static final int FLASH_TICKS = 70;
     private static final int KEY_ESC = 256;
     private static final int KEY_ENTER = 257;
     private static final int KEY_TAB = 258;
     private static final int KEY_DELETE = 261;
     private static final int KEY_DOWN = 264;
-    private static final int KEY_PAGE_UP = 266;
-    private static final int KEY_PAGE_DOWN = 267;
-    private static final int KEY_HOME = 268;
-    private static final int KEY_END = 269;
     private static final int KEY_KP_ENTER = 335;
     private static final int KEY_F = 70;
     private static final int KEY_S = 83;
 
     private final SealingMenu menu;
+    private SealRules rules = SealRules.DEFAULT;
+    private boolean showIds;
+    private final List<Row> all = new ArrayList<>();
+    private final Map<Identifier, Row> byId = new HashMap<>();
     private final Map<Identifier, SealEntry> working = new HashMap<>();
     private final Map<Identifier, SealEntry> lastSaved = new HashMap<>();
-    private final List<Row> all = new ArrayList<>();
-    private List<Row> filtered = new ArrayList<>();
-    private final EnumMap<SealCategory, Integer> catTotal = new EnumMap<>(SealCategory.class);
-    private final EnumMap<SealCategory, Integer> catSealed = new EnumMap<>(SealCategory.class);
-    private int baseCount;
-    private final EnumSet<SealCategory> cats = EnumSet.noneOf(SealCategory.class);
-    private boolean sealedOnly;
-    private Sort sort = Sort.NAME;
-    private boolean presetMode;
+    /** Seals added on this screen that have no limit yet. They show in the list but aren't saved. */
+    private final Set<Identifier> blank = new LinkedHashSet<>();
+    private View view = View.MAIN;
     @Nullable
-    Row selected;
-    private boolean selectedVisible;
-    private Mode mode = Mode.VALUE;
-    private Mode lastMode = Mode.VALUE;
-    private boolean dirty;
-    private int unsavedCount;
+    private Row selected;
+    @Nullable
+    private Row picked;
+    private Unit unit = Unit.VALUE;
+    @Nullable
+    private SealCategory category;
+    private String query = "";
     private boolean confirmingClose;
     private boolean syncing;
+    private boolean started;
+    private boolean lastActive;
     @Nullable
-    private Component note;
-    private Button presetsButton;
-    private Button toggleButton;
+    private Component flash;
+    private int flashColour;
+    private int flashTicks;
+    @Nullable
+    private GuiEventListener pendingFocus;
+
+    private ChipButton toggleButton;
+    private final List<ChipButton> presetChips = new ArrayList<>();
+    private ChipButton addButton;
+    private AttributeList sealList;
+    private ChipButton removeButton;
+    private FilteredEditBox ceilingBox;
+    private FilteredEditBox floorBox;
+    private ChipButton unitChip;
+    private ChipButton currentButton;
+    private ChipButton allowChip;
+    private ChipButton blockChip;
+    private ChipButton backButton;
+    private FilteredEditBox search;
     private ChipButton allChip;
     private final EnumMap<SealCategory, ChipButton> catChips = new EnumMap<>(SealCategory.class);
-    private boolean chipCounts;
-    private FilteredEditBox search;
-    private Button clearSearch;
-    private ChipButton sealedChip;
-    private Button sortButton;
-    private AttributeList list;
-    private ChipButton valueChip;
-    private ChipButton percentChip;
-    private FilteredEditBox box;
-    private Button sealHereButton;
-    private Button clearButton;
-    private ChipButton allowChip;
-    private ChipButton forbidChip;
-    private Button saveButton;
-    private Button revertButton;
-    private Button closeButton;
-    private int imageWidth;
-    private int imageHeight;
-    private int leftPos;
-    private int topPos;
-    private int rows;
+    private AttributeList pickList;
+    private ChipButton saveButton;
+    private ChipButton undoButton;
+    private ChipButton doneButton;
+    private final List<AbstractWidget> mainWidgets = new ArrayList<>();
+    private final List<AbstractWidget> pickWidgets = new ArrayList<>();
+
+    private int panelW;
+    private int panelH;
+    private int left;
+    private int top;
+    private int presetsY;
+    private int presetsLabelW;
+    private int sectionY;
     private int dockY;
+    private int dockH;
     private int footerY;
+    private int controlsLabelW;
 
     public SealingScreen(SealingMenu menu, Inventory inventory, Component title) {
         super(title);
         this.menu = menu;
-        for (SealCategory c : SealCategory.values()) {
-            catTotal.put(c, 0);
-            catSealed.put(c, 0);
-        }
     }
 
     @Override
@@ -162,292 +172,499 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         return true;
     }
 
-    @Override
-    protected void init() {
-        imageWidth = Clamp.of(width - 8, MIN_W, MAX_W);
-        int available = Math.min(height - 8, 480);
-        rows = Clamp.of((available - CHROME_H) / ROW_H, MIN_ROWS, MAX_ROWS);
-        imageHeight = CHROME_H + rows * ROW_H;
-        leftPos = (width - imageWidth) / 2;
-        topPos = (height - imageHeight) / 2;
-        if (all.isEmpty()) {
-            for (AttributeCatalog.Entry e : AttributeCatalog.forPlayer(minecraft.player)) {
-                all.add(new Row(e));
-            }
-            working.putAll(menu.profile().seals());
-            lastSaved.putAll(menu.profile().seals());
-        }
-
-        int W = imageWidth;
-        int L = leftPos + 8;
-        int listH = rows * ROW_H + 4;
-        dockY = 64 + listH + 2;
-        footerY = imageHeight - 18;
-
-        presetsButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.presets"), b -> togglePresets())
-                .bounds(leftPos + W - 152, topPos + 3, 56, 14).build());
-        presetsButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.presets")));
-        toggleButton = addRenderableWidget(Button.builder(toggleLabel(), b -> {
-            CharmOfSealing.platform.sendToServer(new ToggleCharmPayload(menu.hand()));
-            b.setMessage(toggleLabel());
-        }).bounds(leftPos + W - 92, topPos + 3, 84, 14).build());
-        toggleButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.toggle")));
-
-        buildChips(L, topPos + 22, W - 16);
-
-        int fy = topPos + 38;
-        search = new FilteredEditBox(font, L, fy, W - 179, 14, Component.translatable("charmofsealing.search"));
-        search.setHint(Component.translatable("charmofsealing.search.hint"));
-        search.setMaxLength(64);
-        search.setFilteredResponder(s -> {
-            if (!syncing) refilter(AttributeList.ScrollMode.TOP);
-        });
-        search.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.search")));
-        addRenderableWidget(search);
-        setInitialFocus(search);
-        clearSearch = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.clear_search"), b -> {
-            search.setValue("");
-            setFocused(search);
-        }).bounds(leftPos + W - 169, fy, 14, 14).build());
-        sealedChip = addRenderableWidget(new ChipButton(leftPos + W - 153, fy, 45, 14, Component.translatable("charmofsealing.chip.sealed"), b -> {
-            sealedOnly = !sealedOnly;
-            refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-        }));
-        sortButton = addRenderableWidget(Button.builder(Component.translatable(sort.key), b -> {
-            sort = sort.next();
-            b.setMessage(Component.translatable(sort.key));
-            refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-        }).bounds(leftPos + W - 104, fy, 96, 14).build());
-        sortButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.sort")));
-
-        list = addRenderableWidget(new AttributeList(this, font, leftPos + 6, topPos + 64, W - 12, listH));
-
-        int ey = topPos + dockY + 14;
-        valueChip = addRenderableWidget(new ChipButton(L, ey, 39, 14, Component.translatable("charmofsealing.mode.value"), b -> switchMode(Mode.VALUE)));
-        percentChip = addRenderableWidget(new ChipButton(L + 41, ey, 70, 14, Component.translatable("charmofsealing.mode.percent"), b -> switchMode(Mode.PERCENT)));
-        box = new FilteredEditBox(font, L + 115, ey, W - 239, 14, Component.translatable("charmofsealing.box"));
-        box.setMaxLength(12);
-        box.setFilteredResponder(this::onLimitTyped);
-        addRenderableWidget(box);
-        sealHereButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.seal_here"), b -> sealHere())
-                .bounds(leftPos + W - 112, ey, 60, 14).build());
-        sealHereButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.seal_here")));
-        clearButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.clear"), b -> clearSeal())
-                .bounds(leftPos + W - 48, ey, 40, 14).build());
-        clearButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.clear")));
-        allowChip = addRenderableWidget(new ChipButton(L, ey, 36, 14, Component.translatable("charmofsealing.bool.allow"), b -> setBoolean(false)));
-        forbidChip = addRenderableWidget(new ChipButton(L + 38, ey, 44, 14, Component.translatable("charmofsealing.bool.forbid"), b -> setBoolean(true)));
-
-        int fyAbs = topPos + footerY;
-        saveButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.save"), b -> save())
-                .bounds(L, fyAbs, 60, 16).build());
-        saveButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.save")));
-        revertButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.revert"), b -> revert())
-                .bounds(L + 64, fyAbs, 60, 16).build());
-        revertButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.revert")));
-        closeButton = addRenderableWidget(Button.builder(Component.translatable("charmofsealing.button.close"), b -> onClose())
-                .bounds(leftPos + W - 68, fyAbs, 60, 16).build());
-
-        recomputeDirty();
-        refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-        syncEditor();
-    }
-
-    private void buildChips(int x0, int y, int avail) {
-        catChips.clear();
-        List<Component> labels = new ArrayList<>();
-        labels.add(Component.translatable("charmofsealing.chip.all"));
-        for (SealCategory c : SealCategory.values()) labels.add(c.label());
-        int base = 2 * (labels.size() - 1);
-        for (Component c : labels) base += font.width(c) + 12;
-        int countW = font.width(" " + all.size());
-        chipCounts = (avail - base) / labels.size() >= countW;
-        int reserve = chipCounts ? countW : 0;
-        base += reserve * labels.size();
-        int pad = Clamp.of((avail - base) / labels.size(), 0, 20);
-        int x = x0;
-        for (int i = 0; i < labels.size(); i++) {
-            int w = font.width(labels.get(i)) + 12 + pad + reserve;
-            ChipButton chip;
-            if (i == 0) {
-                chip = new ChipButton(x, y, w, 14, labels.get(i), b -> {
-                    cats.clear();
-                    refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-                });
-                allChip = chip;
-            } else {
-                SealCategory cat = SealCategory.values()[i - 1];
-                chip = new ChipButton(x, y, w, 14, labels.get(i), b -> onCategoryChip(cat));
-                catChips.put(cat, chip);
-            }
-            addRenderableWidget(chip);
-            x += w + 2;
-        }
-    }
-
-    private void onCategoryChip(SealCategory cat) {
-        if (!minecraft.hasControlDown() && !minecraft.hasShiftDown()) {
-            if (cats.size() == 1 && cats.contains(cat)) {
-                cats.clear();
-            } else {
-                cats.clear();
-                cats.add(cat);
-            }
-        } else if (!cats.remove(cat)) {
-            cats.add(cat);
-        }
-        refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-    }
-
-    private Component toggleLabel() {
-        return Component.translatable(menu.profile().active() ? "charmofsealing.button.deactivate" : "charmofsealing.button.activate");
-    }
-
     static int tickColour(SealCategory category) {
         return TICKS[category.ordinal() % TICKS.length];
     }
 
-    // ---- filtering
+    // ---- building the screen
 
-    private void refilter(AttributeList.ScrollMode scroll) {
-        String raw = search == null ? "" : search.getValue().trim().toLowerCase(Locale.ROOT);
-        String ns = null;
-        boolean onlySealed = sealedOnly;
-        StringBuilder rest = new StringBuilder();
-        for (String token : raw.split("\\s+")) {
-            if (token.startsWith("@") && token.length() > 1) {
-                ns = token.substring(1);
-            } else if (token.equals("!")) {
-                onlySealed = true;
-            } else if (!token.isEmpty()) {
-                rest.append(token).append(' ');
+    @Override
+    protected void init() {
+        if (!started) {
+            started = true;
+            CharmConfig.refreshClient();
+            for (AttributeCatalog.Entry e : AttributeCatalog.forPlayer(minecraft.player)) {
+                Row row = new Row(e);
+                all.add(row);
+                byId.put(e.id(), row);
             }
+            working.putAll(menu.profile().seals());
+            lastSaved.putAll(menu.profile().seals());
+            lastActive = menu.profile().active();
         }
-        String q = rest.toString().trim();
-        List<Row> base = new ArrayList<>();
+        rules = SealRules.client();
+        showIds = CharmConfig.get().client.showStatIds;
+        mainWidgets.clear();
+        pickWidgets.clear();
+        presetChips.clear();
+        catChips.clear();
+
+        panelW = Clamp.of(width - 8, MIN_W, MAX_W);
+        int inner = panelW - 2 * PAD;
+        dockH = rules.allowFloors() ? 78 : 62;
+        presetsLabelW = font.width(Component.translatable("charmofsealing.screen.presets")) + 6;
+        List<Component> presetLabels = new ArrayList<>();
+        for (CapabilitySeal preset : SealDefinitions.ALL) presetLabels.add(preset.label());
+        int presetRows = flowRows(presetLabels, inner - presetsLabelW);
+        int fixed = 20 + 14 + presetRows * 16 + 4 + 16 + 4 + dockH + 4 + 22;
+        int available = Math.min(height - 8, 300);
+        int rows = Clamp.of((available - fixed) / ROW_H, 3, 12);
+        panelH = fixed + rows * ROW_H + 2;
+        left = (width - panelW) / 2;
+        top = Math.max(2, (height - panelH) / 2);
+        presetsY = top + 36;
+        sectionY = presetsY + presetRows * 16 + 4;
+        footerY = top + panelH - 20;
+        dockY = footerY - 4 - dockH;
+        int listTop = sectionY + 15;
+        int listBottom = dockY - 4;
+        int L = left + PAD;
+        int R = left + panelW - PAD;
+
+        // Header: the on/off switch.
+        int toggleW = Math.max(ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.on")),
+                ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.off")));
+        toggleButton = addRenderableWidget(new ChipButton(R - toggleW, top + 3, toggleW, 14, toggleLabel(), b -> toggleCharm())
+                .accent(COL_ON, COL_ON_FILL));
+        toggleButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.toggle.tip")));
+
+        // Main view: presets, the seals list, the editor.
+        int x = L + presetsLabelW;
+        int y = presetsY;
+        for (CapabilitySeal preset : SealDefinitions.ALL) {
+            int w = ChipButton.widthFor(font, preset.label());
+            if (x + w > R && x > L + presetsLabelW) {
+                x = L + presetsLabelW;
+                y += 16;
+            }
+            ChipButton chip = main(new ChipButton(x, y, w, 14, preset.label(), b -> togglePreset(preset)));
+            presetChips.add(chip);
+            x += w + 3;
+        }
+        Component addLabel = Component.translatable("charmofsealing.screen.add");
+        int addW = ChipButton.widthFor(font, addLabel);
+        addButton = main(new ChipButton(R - addW, sectionY - 3, addW, 14, addLabel, b -> openPicker()));
+        addButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.add.tip")));
+        sealList = main(new AttributeList(this, L, listTop, inner, listBottom - listTop,
+                Component.translatable("charmofsealing.screen.seals")));
+
+        Component removeLabel = Component.translatable("charmofsealing.screen.remove");
+        int removeW = ChipButton.widthFor(font, removeLabel);
+        removeButton = main(new ChipButton(R - removeW, dockY + 3, removeW, 14, removeLabel, b -> removeSelected()));
+        removeButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.remove.tip")));
+        controlsLabelW = Math.max(font.width(Component.translatable("charmofsealing.screen.ceiling")),
+                font.width(Component.translatable("charmofsealing.screen.floor"))) + 5;
+        int boxX = L + controlsLabelW;
+        int boxW = 52;
+        Component currentLabel = Component.translatable("charmofsealing.screen.current");
+        int currentW = ChipButton.widthFor(font, currentLabel);
+        Component longUnit = Component.translatable("charmofsealing.screen.unit.percent");
+        int unitW = Math.max(ChipButton.widthFor(font, longUnit), ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.unit.value")));
+        int roomForUnit = R - currentW - 3 - (boxX + boxW + 3);
+        if (unitW > roomForUnit) unitW = Math.max(20, roomForUnit);
+        int controlsY = dockY + 30;
+        ceilingBox = main(new FilteredEditBox(font, boxX, controlsY, boxW, 14, Component.translatable("charmofsealing.screen.ceiling")));
+        ceilingBox.setMaxLength(12);
+        ceilingBox.setFilteredResponder(this::onCeilingTyped);
+        unitChip = main(new ChipButton(boxX + boxW + 3, controlsY, unitW, 14, Component.empty(), b -> switchUnit()));
+        currentButton = main(new ChipButton(R - currentW, controlsY, currentW, 14, currentLabel, b -> sealAtCurrent()));
+        floorBox = main(new FilteredEditBox(font, boxX, controlsY + 16, boxW, 14, Component.translatable("charmofsealing.screen.floor")));
+        floorBox.setMaxLength(12);
+        floorBox.setInputFilter(SealingScreen::isNumberPrefix);
+        floorBox.setFilteredResponder(this::onFloorTyped);
+        floorBox.setHint(Component.translatable("charmofsealing.screen.box.none"));
+        floorBox.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.floor.tip")));
+        Component allowLabel = Component.translatable("charmofsealing.screen.allowed");
+        Component blockLabel = Component.translatable("charmofsealing.screen.blocked");
+        int allowW = ChipButton.widthFor(font, allowLabel);
+        allowChip = main(new ChipButton(L, controlsY, allowW, 14, allowLabel, b -> setBlocked(false)));
+        blockChip = main(new ChipButton(L + allowW + 3, controlsY, ChipButton.widthFor(font, blockLabel), 14, blockLabel, b -> setBlocked(true)));
+        allowChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.allowed.tip")));
+        blockChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.blocked.tip")));
+
+        // Picker view: back, search, groups, every stat.
+        Component backLabel = Component.translatable("charmofsealing.screen.back");
+        int backW = ChipButton.widthFor(font, backLabel);
+        backButton = pick(new ChipButton(R - backW, top + 21, backW, 14, backLabel, b -> showMain()));
+        backButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.back.tip")));
+        int searchY = top + 38;
+        search = pick(new FilteredEditBox(font, L, searchY, inner, 14, Component.translatable("charmofsealing.screen.search")));
+        search.setMaxLength(64);
+        search.setHint(Component.translatable("charmofsealing.screen.search.hint"));
+        search.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.search.tip")));
+        syncing = true;
+        search.setValue(query);
+        syncing = false;
+        search.setFilteredResponder(s -> {
+            if (syncing) return;
+            query = s;
+            refreshPicker(true);
+        });
+        List<Component> catLabels = new ArrayList<>();
+        catLabels.add(Component.translatable("charmofsealing.screen.all"));
+        for (SealCategory c : SealCategory.values()) catLabels.add(c.label());
+        x = L;
+        y = searchY + 18;
+        for (int i = 0; i < catLabels.size(); i++) {
+            int w = ChipButton.widthFor(font, catLabels.get(i));
+            if (x + w > R && x > L) {
+                x = L;
+                y += 16;
+            }
+            ChipButton chip;
+            if (i == 0) {
+                chip = pick(new ChipButton(x, y, w, 14, catLabels.get(i), b -> setCategory(null)));
+                allChip = chip;
+            } else {
+                SealCategory c = SealCategory.values()[i - 1];
+                chip = pick(new ChipButton(x, y, w, 14, catLabels.get(i), b -> setCategory(c)));
+                catChips.put(c, chip);
+            }
+            x += w + 3;
+        }
+        int pickTop = y + 18;
+        pickList = pick(new AttributeList(this, L, pickTop, inner, Math.max(ROW_H * 2 + 2, listBottom - pickTop),
+                Component.translatable("charmofsealing.screen.picker")));
+
+        // Footer.
+        Component saveLabel = Component.translatable("charmofsealing.screen.save");
+        Component undoLabel = Component.translatable("charmofsealing.screen.undo");
+        int saveW = Math.max(48, ChipButton.widthFor(font, saveLabel));
+        int undoW = Math.max(48, ChipButton.widthFor(font, undoLabel));
+        int doneW = Math.max(48, Math.max(ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.done")),
+                ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.discard"))));
+        saveButton = addRenderableWidget(new ChipButton(L, footerY, saveW, 16, saveLabel, b -> save()));
+        saveButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.save.tip")));
+        undoButton = addRenderableWidget(new ChipButton(L + saveW + 3, footerY, undoW, 16, undoLabel, b -> undo()));
+        undoButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.undo.tip")));
+        doneButton = addRenderableWidget(new ChipButton(R - doneW, footerY, doneW, 16, Component.empty(), b -> onClose()));
+
+        applyView();
+        refreshSeals(false);
+        refreshPicker(false);
+        syncEditor();
+        if (view == View.PICK) {
+            setInitialFocus(search);
+        } else if (selected != null && GuiCompat.isVisible(ceilingBox)) {
+            setInitialFocus(ceilingBox);
+        } else {
+            setInitialFocus(sealList);
+        }
+    }
+
+    private <T extends AbstractWidget> T main(T widget) {
+        mainWidgets.add(widget);
+        return addRenderableWidget(widget);
+    }
+
+    private <T extends AbstractWidget> T pick(T widget) {
+        pickWidgets.add(widget);
+        return addRenderableWidget(widget);
+    }
+
+    /** How many rows of 16 pixels these buttons need when they wrap at this width. */
+    private int flowRows(List<Component> labels, int avail) {
+        int rows = 1;
+        int x = 0;
+        for (Component label : labels) {
+            int w = ChipButton.widthFor(font, label);
+            if (x + w > avail && x > 0) {
+                rows++;
+                x = 0;
+            }
+            x += w + 3;
+        }
+        return rows;
+    }
+
+    private void applyView() {
+        boolean main = view == View.MAIN;
+        for (AbstractWidget w : mainWidgets) GuiCompat.setVisible(w, main);
+        for (AbstractWidget w : pickWidgets) GuiCompat.setVisible(w, !main);
+    }
+
+    private void showMain() {
+        view = View.MAIN;
+        applyView();
+        refreshSeals(false);
+        syncEditor();
+        focusLater(selected != null && GuiCompat.isVisible(ceilingBox) ? ceilingBox : sealList);
+    }
+
+    private void openPicker() {
+        view = View.PICK;
+        confirmingClose = false;
+        applyView();
+        refreshPicker(true);
+        syncEditor();
+        focusLater(search);
+    }
+
+    /** Focuses a widget now, and again after a mouse click finishes (the click would otherwise focus the button). */
+    private void focusLater(GuiEventListener target) {
+        setFocused(target);
+        pendingFocus = target;
+    }
+
+    @Override
+    public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
+        pendingFocus = null;
+        boolean handled = super.mouseClicked(event, doubleClick);
+        if (pendingFocus != null) {
+            setFocused(pendingFocus);
+            pendingFocus = null;
+        }
+        return handled;
+    }
+
+    // ---- the seals list and the picker
+
+    /** Rebuilds the seals list: every stat with a seal or a blank seal, by group then name. */
+    private void refreshSeals(boolean toTop) {
+        List<Row> rows = new ArrayList<>();
         for (Row r : all) {
-            if (passesNonCategory(r, onlySealed, ns) && (q.isEmpty() || r.lowName.contains(q) || r.lowId.contains(q) || r.lowPath.contains(q))) {
-                base.add(r);
-            }
+            if (working.containsKey(r.entry.id()) || blank.contains(r.entry.id())) rows.add(r);
         }
-        if (base.isEmpty() && !q.isEmpty()) {
-            for (Row r : all) {
-                if (passesNonCategory(r, onlySealed, ns) && (initials(r.lowName).startsWith(q) || initials(r.lowPath).startsWith(q))) {
-                    base.add(r);
-                }
-            }
-        }
-        for (SealCategory c : SealCategory.values()) {
-            catTotal.put(c, 0);
-            catSealed.put(c, 0);
-        }
-        for (Row r : base) {
-            catTotal.merge(r.entry.category(), 1, Integer::sum);
-            if (isSealed(r)) catSealed.merge(r.entry.category(), 1, Integer::sum);
-        }
-        baseCount = base.size();
-        List<Row> out = new ArrayList<>();
-        for (Row r : base) {
-            if (cats.isEmpty() || cats.contains(r.entry.category())) out.add(r);
-        }
-        out.sort(comparator());
-        filtered = out;
-        selectedVisible = selected != null && filtered.contains(selected);
-        updateChips();
-        if (list != null) list.rebuild(buildLines(), selected, scroll);
+        rows.sort(Comparator.<Row, Integer>comparing(r -> r.entry.category().ordinal()).thenComparing(r -> r.lowName));
+        if (selected != null && !rows.contains(selected)) selected = null;
+        List<AttributeList.Line> lines = new ArrayList<>();
+        for (Row r : rows) lines.add(AttributeList.Line.of(r));
+        sealList.setLines(lines, selected, toTop);
+        updatePresetChips();
     }
 
-    private boolean passesNonCategory(Row r, boolean onlySealed, @Nullable String ns) {
-        if (onlySealed && !isSealed(r)) return false;
-        return ns == null || r.lowNs.contains(ns);
-    }
-
-    private Comparator<Row> comparator() {
-        Comparator<Row> byName = Comparator.<Row, String>comparing(r -> r.lowName).thenComparing(r -> r.lowId);
-        return sort == Sort.MOD ? Comparator.<Row, String>comparing(r -> r.lowNs).thenComparing(byName) : byName;
-    }
-
-    private List<AttributeList.Line> buildLines() {
-        List<AttributeList.Line> out = new ArrayList<>();
-        if (presetMode) {
-            for (CapabilitySeal preset : SealDefinitions.ALL) out.add(AttributeList.Line.preset(preset));
-            return out;
+    private void refreshPicker(boolean toTop) {
+        String q = query.trim().toLowerCase(Locale.ROOT);
+        String ns = null;
+        boolean onlySealed = false;
+        StringBuilder rest = new StringBuilder();
+        for (String token : q.split("\\s+")) {
+            if (token.startsWith("@") && token.length() > 1) ns = token.substring(1);
+            else if (token.equals("!")) onlySealed = true;
+            else if (!token.isEmpty()) rest.append(token).append(' ');
         }
-        List<List<Row>> groups = new ArrayList<>();
-        List<String> labels = new ArrayList<>();
-        List<Row> pool = filtered;
-        if (sort == Sort.SEALED) {
-            List<Row> sealed = new ArrayList<>();
-            List<Row> unsealed = new ArrayList<>();
-            for (Row r : pool) (isSealed(r) ? sealed : unsealed).add(r);
-            if (!sealed.isEmpty()) {
-                groups.add(sealed);
-                labels.add(Component.translatable("charmofsealing.group.sealed").getString());
-            }
-            pool = unsealed;
+        String words = rest.toString().trim();
+        Map<SealCategory, List<Row>> groups = new EnumMap<>(SealCategory.class);
+        int matches = 0;
+        for (Row r : all) {
+            if (category != null && r.entry.category() != category) continue;
+            if (onlySealed && !isListed(r)) continue;
+            if (ns != null && !r.lowNs.contains(ns) && !r.lowMod.contains(ns)) continue;
+            if (!words.isEmpty() && !r.matches(words)) continue;
+            groups.computeIfAbsent(r.entry.category(), c -> new ArrayList<>()).add(r);
+            matches++;
         }
-        for (SealCategory c : SealCategory.values()) {
-            List<Row> group = new ArrayList<>();
-            for (Row r : pool) {
-                if (r.entry.category() == c) group.add(r);
-            }
-            if (!group.isEmpty()) {
-                groups.add(group);
-                labels.add(c.label().getString().toUpperCase(Locale.ROOT));
-            }
-        }
+        List<AttributeList.Line> lines = new ArrayList<>();
         boolean headers = groups.size() > 1;
-        for (int i = 0; i < groups.size(); i++) {
+        for (Map.Entry<SealCategory, List<Row>> group : groups.entrySet()) {
+            group.getValue().sort(Comparator.comparing(r -> r.lowName));
             if (headers) {
-                out.add(AttributeList.Line.header(Component.translatable("charmofsealing.group.header", labels.get(i), groups.get(i).size()).getString()));
+                lines.add(AttributeList.Line.header(Component.translatable("charmofsealing.screen.group",
+                        group.getKey().label(), group.getValue().size())));
             }
-            for (Row r : groups.get(i)) out.add(AttributeList.Line.row(r));
+            for (Row r : group.getValue()) lines.add(AttributeList.Line.of(r));
+        }
+        if (picked != null && !lines.contains(AttributeList.Line.of(picked))) picked = null;
+        pickList.setLines(lines, picked, toTop);
+        allChip.lit = category == null;
+        for (SealCategory c : SealCategory.values()) {
+            ChipButton chip = catChips.get(c);
+            chip.lit = category == c;
+            int count = 0;
+            for (Row r : all) {
+                if (r.entry.category() == c) count++;
+            }
+            chip.active = count > 0;
+            chip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.group.tip", count, c.label())));
+        }
+        pickCount = matches;
+    }
+
+    private int pickCount;
+
+    private void setCategory(@Nullable SealCategory c) {
+        category = category == c ? null : c;
+        refreshPicker(true);
+    }
+
+    private boolean isListed(Row r) {
+        return working.containsKey(r.entry.id()) || blank.contains(r.entry.id());
+    }
+
+    @Override
+    public void onSelect(AttributeList list, AttributeList.Line line) {
+        if (line.row() == null) return;
+        if (list == sealList) {
+            if (line.row() != selected) {
+                selected = line.row();
+                unit = unitOf(selected);
+                confirmingClose = false;
+                syncEditor();
+            }
+        } else {
+            picked = line.row();
+        }
+    }
+
+    @Override
+    public void onActivate(AttributeList list, AttributeList.Line line) {
+        Row row = line.row();
+        if (row == null) return;
+        if (list == sealList) {
+            if (GuiCompat.isVisible(ceilingBox)) focusLater(ceilingBox);
+            return;
+        }
+        addSeal(row);
+    }
+
+    /** Adds a seal for this stat at the player's current value (or blocked, for an on/off ability) and edits it. */
+    private void addSeal(Row row) {
+        boolean existed = isListed(row);
+        if (!existed) {
+            if (row.entry.isBoolean()) {
+                put(row, SealEntry.ofCeiling(0.0));
+            } else {
+                put(row, SealEntry.ofCeiling(round6(Clamp.of(unsealed(row), row.entry.min(), row.entry.max()))));
+            }
+            say(Component.translatable("charmofsealing.screen.flash.added", row.name), COL_PENDING);
+        }
+        selected = row;
+        unit = unitOf(row);
+        view = View.MAIN;
+        applyView();
+        refreshSeals(false);
+        syncEditor();
+        focusLater(GuiCompat.isVisible(ceilingBox) ? ceilingBox : sealList);
+    }
+
+    @Override
+    public void drawLine(GuiGraphicsExtractor g, AttributeList list, AttributeList.Line line, int x, int top, int right,
+                         boolean hovered, boolean isSelected, int mouseX, int mouseY) {
+        int textY = top + 3;
+        if (line.header() != null) {
+            g.fill(x, top, right, top + ROW_H, 0x14FFFFFF);
+            g.text(font, font.plainSubstrByWidth(line.header().getString(), right - x - 8), x + 4, textY, COL_BRASS, false);
+            return;
+        }
+        Row row = line.row();
+        if (row == null) return;
+        if (isSelected) {
+            g.fill(x, top, right, top + ROW_H, 0x30E8C27A);
+            g.outline(x, top, right - x, ROW_H, COL_BRASS);
+        } else if (hovered) {
+            g.fill(x, top, right, top + ROW_H, 0x1CFFFFFF);
+        }
+        g.fill(x + 1, top + 2, x + 3, top + ROW_H - 2, tickColour(row.entry.category()));
+        String rightText;
+        int rightColour;
+        Component tip = null;
+        if (list == sealList) {
+            SealEntry seal = sealOf(row);
+            boolean pending = isPending(row);
+            if (seal.isEmpty()) {
+                rightText = Component.translatable("charmofsealing.screen.no_limit").getString();
+                rightColour = COL_WARN;
+            } else {
+                rightText = SealText.rule(seal, row.entry.isBoolean()).getString();
+                rightColour = isHolding(row) ? COL_BRASS : COL_DIM;
+            }
+            if (pending) {
+                rightText = "• " + rightText;
+                rightColour = COL_PENDING;
+            }
+            if (hovered) tip = outcome(row).text;
+        } else {
+            if (isListed(row)) {
+                rightText = Component.translatable("charmofsealing.screen.sealed").getString();
+                rightColour = COL_BRASS;
+            } else {
+                rightText = row.entry.isBoolean() ? "" : SealText.number(unsealed(row));
+                rightColour = COL_DIM;
+            }
+        }
+        int maxRight = Math.max(24, (right - x) / 2);
+        rightText = font.plainSubstrByWidth(rightText, maxRight);
+        int rightW = font.width(rightText);
+        g.text(font, rightText, right - 4 - rightW, textY, rightColour, false);
+        int nameLeft = x + 6;
+        int nameRoom = right - 4 - rightW - 6 - nameLeft;
+        String name = font.plainSubstrByWidth(row.name, Math.max(10, nameRoom));
+        g.text(font, name, nameLeft, textY, COL_TEXT, false);
+        boolean cut = name.length() < row.name.length();
+        if (showIds) {
+            int idLeft = nameLeft + font.width(name) + 5;
+            int idRoom = right - 4 - rightW - 6 - idLeft;
+            if (idRoom >= 20) g.text(font, font.plainSubstrByWidth(row.entry.id().toString(), idRoom), idLeft, textY, COL_MUTED, false);
+        }
+        if (hovered && cut && tip == null) tip = Component.literal(row.name);
+        if (tip != null) tooltip(g, tip, mouseX, mouseY);
+    }
+
+    // ---- presets
+
+    private List<Row> rowsOf(CapabilitySeal preset) {
+        List<Row> out = new ArrayList<>();
+        for (Identifier id : preset.attributes()) {
+            Row r = byId.get(id);
+            if (r != null) out.add(r);
         }
         return out;
     }
 
-    private void updateChips() {
-        boolean enabled = !presetMode;
-        allChip.lit = cats.isEmpty();
-        allChip.active = enabled;
-        allChip.setMessage(chipLabel(Component.translatable("charmofsealing.chip.all"), baseCount));
-        allChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.chip.all")
-                .append("\n")
-                .append(Component.translatable("charmofsealing.tooltip.chip.counts", baseCount, working.size()))));
-        for (SealCategory c : SealCategory.values()) {
-            ChipButton chip = catChips.get(c);
-            chip.lit = cats.contains(c);
-            chip.active = enabled;
-            chip.setMessage(chipLabel(c.label(), catTotal.get(c)));
-            chip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.chip.counts", catTotal.get(c), catSealed.get(c))
-                    .append("\n")
-                    .append(Component.translatable("charmofsealing.tooltip.chip.category"))));
+    private boolean presetSealed(CapabilitySeal preset) {
+        for (Row r : rowsOf(preset)) {
+            if (isListed(r)) return true;
         }
-        sealedChip.lit = sealedOnly;
-        sealedChip.active = enabled;
-        sealedChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.chip.sealed", working.size())));
-        search.active = enabled;
-        search.setEditable(enabled);
-        clearSearch.active = enabled;
-        sortButton.active = enabled;
+        return false;
     }
 
-    private Component chipLabel(Component label, int count) {
-        return chipCounts ? label.copy().append(" " + count) : label;
-    }
-
-    private static String initials(String text) {
-        StringBuilder sb = new StringBuilder();
-        boolean boundary = true;
-        for (char c : text.toCharArray()) {
-            if (c != ' ' && c != '_' && c != '.' && c != ':') {
-                if (boundary) sb.append(c);
-                boundary = false;
+    private void updatePresetChips() {
+        for (int i = 0; i < presetChips.size(); i++) {
+            CapabilitySeal preset = SealDefinitions.ALL.get(i);
+            ChipButton chip = presetChips.get(i);
+            List<Row> rows = rowsOf(preset);
+            boolean sealed = presetSealed(preset);
+            chip.lit = sealed;
+            chip.active = !rows.isEmpty();
+            MutableComponent tip = preset.description().copy();
+            if (rows.isEmpty()) {
+                tip.append("\n").append(Component.translatable("charmofsealing.screen.preset.none"));
             } else {
-                boundary = true;
+                tip.append("\n").append(Component.translatable(sealed ? "charmofsealing.screen.preset.remove" : "charmofsealing.screen.preset.add"));
             }
+            chip.setTooltip(Tooltip.create(tip));
         }
-        return sb.toString();
+    }
+
+    /** Seals a preset's stats at the player's base values, or removes them when the preset is already sealed. */
+    private void togglePreset(CapabilitySeal preset) {
+        List<Row> rows = rowsOf(preset);
+        if (rows.isEmpty()) return;
+        confirmingClose = false;
+        if (presetSealed(preset)) {
+            for (Row r : rows) {
+                working.remove(r.entry.id());
+                blank.remove(r.entry.id());
+            }
+            recomputeDirty();
+            refreshSeals(false);
+            syncEditor();
+            say(Component.translatable("charmofsealing.screen.flash.preset_removed", preset.label()), COL_PENDING);
+            return;
+        }
+        for (Row r : rows) {
+            AttributeInstance inst = minecraft.player.getAttribute(r.entry.holder());
+            double base = inst == null ? 0.0 : inst.getBaseValue();
+            double cap = r.entry.isBoolean() ? 0.0 : Clamp.of(base, r.entry.min(), r.entry.max());
+            working.put(r.entry.id(), SealEntry.ofCeiling(cap));
+            blank.remove(r.entry.id());
+        }
+        selected = rows.get(0);
+        unit = unitOf(selected);
+        recomputeDirty();
+        refreshSeals(false);
+        syncEditor();
+        say(Component.translatable("charmofsealing.screen.flash.preset_added", preset.label(), rows.size()), COL_PENDING);
     }
 
     // ---- values
@@ -456,15 +673,11 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         return working.getOrDefault(row.entry.id(), SealEntry.EMPTY);
     }
 
-    boolean isSealed(Row row) {
-        return working.containsKey(row.entry.id());
-    }
-
     boolean isPending(Row row) {
-        return !Objects.equals(working.get(row.entry.id()), lastSaved.get(row.entry.id()));
+        return !Objects.equals(working.get(row.entry.id()), lastSaved.get(row.entry.id())) || blank.contains(row.entry.id());
     }
 
-    /** The attribute's value without this charm's seal. */
+    /** The stat's value without this charm's seal. */
     double unsealed(Row row) {
         AttributeInstance inst = minecraft.player.getAttribute(row.entry.holder());
         if (inst == null) return 0.0;
@@ -478,178 +691,115 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         return scratch.getValue();
     }
 
-    static boolean isBinding(SealEntry seal, double unsealed) {
-        return seal.effectiveCeiling(unsealed).map(c -> unsealed > c + EPS).orElse(false)
-                || seal.floor().map(f -> unsealed < f - EPS).orElse(false);
+    /** Whether the seal changes the stat right now: the charm is on and the value is past the limit. */
+    private boolean isHolding(Row row) {
+        return menu.profile().active() && target(row, sealOf(row)).isPresent();
     }
 
-    static String fmt(double v) {
-        return !Double.isFinite(v) ? String.valueOf(v) : BigDecimal.valueOf(v).round(new MathContext(6)).stripTrailingZeros().toPlainString();
+    /** The value the seal pulls the stat to, if it's past the limit now. */
+    private Optional<Double> target(Row row, SealEntry seal) {
+        double u = unsealed(row);
+        Optional<Double> cap = seal.effectiveCeiling(u);
+        if (cap.isPresent() && u > cap.get() + EPS) return cap;
+        if (seal.floor().isPresent() && u < seal.floor().get() - EPS) return seal.floor();
+        return Optional.empty();
     }
 
-    private static String shown(Row row, double v) {
-        return row.entry.formatted(v).getString();
-    }
-
-    String limitCell(Row row, SealEntry seal) {
-        String text;
-        if (row.entry.isBoolean() && seal.ceiling().isPresent()) {
-            text = Component.translatable("charmofsealing.cell.forbidden").getString();
-        } else if (seal.ratio().isPresent() && seal.ceiling().isPresent()) {
-            text = Component.translatable("charmofsealing.cell.both", fmt(seal.ratio().get() * 100.0), fmt(seal.ceiling().get())).getString();
-        } else if (seal.ratio().isPresent()) {
-            text = Component.translatable("charmofsealing.cell.percent", fmt(seal.ratio().get() * 100.0)).getString();
-        } else if (seal.ceiling().isPresent()) {
-            text = Component.translatable("charmofsealing.cell.value", fmt(seal.ceiling().get())).getString();
-        } else {
-            return Component.translatable("charmofsealing.cell.legacy_floor", fmt(seal.floor().orElse(0.0))).getString();
-        }
-        return seal.floor().isPresent() ? text + "*" : text;
-    }
-
-    Component limitTooltip(Row row, SealEntry seal, double unsealed, boolean pending) {
-        MutableComponent out = Component.empty();
-        if (row.entry.isBoolean() && seal.ceiling().isPresent()) {
-            out.append(Component.translatable("charmofsealing.tip.forbidden"));
-        } else {
-            if (seal.ratio().isPresent()) {
-                double cap = seal.ratio().get() * unsealed;
-                out.append(Component.translatable("charmofsealing.tip.percent", fmt(seal.ratio().get() * 100.0), fmt(cap), shown(row, cap)));
-            }
-            if (seal.ceiling().isPresent()) {
-                if (!out.getString().isEmpty()) out.append("\n");
-                out.append(Component.translatable("charmofsealing.tip.value", fmt(seal.ceiling().get()), shown(row, seal.ceiling().get())));
-            }
-        }
-        if (seal.floor().isPresent()) {
-            if (!out.getString().isEmpty()) out.append("\n");
-            out.append(Component.translatable("charmofsealing.tip.legacy_floor", fmt(seal.floor().get()), shown(row, seal.floor().get()))
-                    .withStyle(s -> s.withColor(COL_WARN)));
-        }
-        if (pending) {
-            out.append("\n").append(Component.translatable("charmofsealing.tip.unsaved").withStyle(s -> s.withColor(COL_PENDING)));
-        }
-        return out;
-    }
-
-    // ---- editing
-
-    void onRowSelected(Row row) {
-        selectedVisible = true;
-        if (row != selected) {
-            selected = row;
-            note = null;
-            mode = modeOf(row);
-            syncEditor();
-        }
-    }
-
-    private Mode modeOf(Row row) {
-        SealEntry seal = sealOf(row);
-        if (seal.ratio().isPresent()) return Mode.PERCENT;
-        return seal.ceiling().isPresent() ? Mode.VALUE : lastMode;
+    private static double round6(double v) {
+        return Double.isFinite(v) ? Double.parseDouble(SealText.number(v)) : v;
     }
 
     private void put(Row row, SealEntry entry) {
+        Identifier id = row.entry.id();
         if (entry.isEmpty()) {
-            working.remove(row.entry.id());
+            working.remove(id);
+            blank.add(id);
         } else {
-            working.put(row.entry.id(), entry);
+            working.put(id, entry);
+            blank.remove(id);
         }
-        note = null;
+        confirmingClose = false;
         recomputeDirty();
-        refilter(AttributeList.ScrollMode.KEEP);
+        refreshSeals(false);
     }
 
-    private void recomputeDirty() {
-        dirty = !working.equals(lastSaved);
+    private boolean dirty() {
+        return !working.equals(lastSaved);
+    }
+
+    private int unsavedCount() {
         Set<Identifier> ids = new HashSet<>(working.keySet());
         ids.addAll(lastSaved.keySet());
         int n = 0;
         for (Identifier id : ids) {
             if (!Objects.equals(working.get(id), lastSaved.get(id))) n++;
         }
-        unsavedCount = n;
-        if (saveButton != null) {
-            saveButton.active = dirty;
-            revertButton.active = dirty;
-        }
+        return n;
+    }
+
+    private void recomputeDirty() {
+        if (saveButton == null) return;
+        boolean dirty = dirty();
+        saveButton.active = dirty;
+        saveButton.lit = dirty;
+        undoButton.active = dirty || !blank.isEmpty();
+    }
+
+    // ---- the editor
+
+    private Unit unitOf(Row row) {
+        return sealOf(row).ratio().isPresent() ? Unit.PERCENT : Unit.VALUE;
     }
 
     private void syncEditor() {
-        boolean has = selected != null && !presetMode && !confirmingClose;
+        boolean has = view == View.MAIN && selected != null && !confirmingClose;
         boolean bool = has && selected.entry.isBoolean();
         boolean numeric = has && !bool;
-        GuiCompat.setVisible(valueChip, numeric);
-        GuiCompat.setVisible(percentChip, numeric);
-        GuiCompat.setVisible(box, numeric);
-        GuiCompat.setVisible(sealHereButton, numeric);
+        GuiCompat.setVisible(removeButton, has);
+        GuiCompat.setVisible(ceilingBox, numeric);
+        GuiCompat.setVisible(unitChip, numeric);
+        GuiCompat.setVisible(currentButton, numeric);
+        GuiCompat.setVisible(floorBox, numeric && rules.allowFloors());
         GuiCompat.setVisible(allowChip, bool);
-        GuiCompat.setVisible(forbidChip, bool);
-        GuiCompat.setVisible(clearButton, has);
-        saveButton.active = dirty;
-        revertButton.active = dirty;
-        closeButton.setMessage(Component.translatable(confirmingClose ? "charmofsealing.button.discard" : "charmofsealing.button.close"));
-        updateChips();
+        GuiCompat.setVisible(blockChip, bool);
+        recomputeDirty();
+        doneButton.setMessage(Component.translatable(confirmingClose ? "charmofsealing.screen.discard" : "charmofsealing.screen.done"));
+        doneButton.lit = confirmingClose;
+        doneButton.setTooltip(Tooltip.create(Component.translatable(confirmingClose
+                ? "charmofsealing.screen.discard.tip" : "charmofsealing.screen.done.tip")));
         if (!has) return;
         SealEntry seal = sealOf(selected);
         if (bool) {
-            boolean forbidden = seal.ceiling().isPresent();
-            allowChip.lit = !forbidden;
-            forbidChip.lit = forbidden;
+            boolean blocked = seal.ceiling().isPresent();
+            allowChip.lit = !blocked;
+            blockChip.lit = blocked;
             return;
         }
-        valueChip.lit = mode == Mode.VALUE;
-        percentChip.lit = mode == Mode.PERCENT;
-        valueChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.mode.value")
-                .append(mode == Mode.VALUE ? Component.empty() : Component.literal("\n").append(Component.translatable("charmofsealing.tooltip.mode.switch")))));
-        percentChip.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.mode.percent")
-                .append(mode == Mode.PERCENT ? Component.empty() : Component.literal("\n").append(Component.translatable("charmofsealing.tooltip.mode.switch")))));
+        double u = unsealed(selected);
+        unitChip.setMessage(Component.translatable(unit == Unit.VALUE ? "charmofsealing.screen.unit.value" : "charmofsealing.screen.unit.percent"));
+        unitChip.setTooltip(Tooltip.create(Component.translatable(unit == Unit.VALUE
+                ? "charmofsealing.screen.unit.value.tip" : "charmofsealing.screen.unit.percent.tip")));
+        currentButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.current.tip", SealText.number(u))));
         syncing = true;
-        if (mode == Mode.VALUE) {
-            box.setInputFilter(s -> s.isEmpty() || s.equals("-") || s.matches("-?\\d*\\.?\\d*"));
-            box.setHint(Component.translatable("charmofsealing.box.hint.value"));
-            box.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.box.value")));
-            box.setValue(seal.ceiling().map(SealingScreen::fmt).orElse(""));
+        if (unit == Unit.VALUE) {
+            ceilingBox.setInputFilter(SealingScreen::isNumberPrefix);
+            ceilingBox.setHint(Component.translatable("charmofsealing.screen.box.none"));
+            ceilingBox.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.ceiling.tip")));
+            ceilingBox.setValue(seal.ceiling().map(SealText::number).orElse(""));
         } else {
-            box.setInputFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
-            box.setHint(Component.translatable("charmofsealing.box.hint.percent"));
-            box.setTooltip(Tooltip.create(Component.translatable("charmofsealing.tooltip.box.percent")));
-            box.setValue(seal.ratio().map(r -> fmt(r * 100.0)).orElse(""));
+            ceilingBox.setInputFilter(s -> s.isEmpty() || s.matches("\\d{0,3}(\\.\\d{0,2})?"));
+            ceilingBox.setHint(Component.translatable("charmofsealing.screen.box.percent"));
+            ceilingBox.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.ceiling.percent.tip")));
+            ceilingBox.setValue(seal.ratio().map(SealText::percent).orElse(""));
         }
-        box.setTextColor(COL_TEXT);
+        ceilingBox.setTextColor(COL_TEXT);
+        floorBox.setValue(seal.floor().map(SealText::number).orElse(""));
+        floorBox.setTextColor(COL_TEXT);
         syncing = false;
     }
 
-    private void onLimitTyped(String text) {
-        if (syncing || selected == null || selected.entry.isBoolean()) return;
-        if (mode == Mode.VALUE) {
-            if (isBlankNumber(text)) {
-                put(selected, SealEntry.EMPTY);
-                box.setTextColor(COL_TEXT);
-                return;
-            }
-            Optional<Double> parsed = parse(text);
-            if (parsed.isEmpty()) return;
-            double v = Clamp.of(parsed.get(), selected.entry.min(), selected.entry.max());
-            put(selected, SealEntry.ofCeiling(v));
-            box.setTextColor(COL_TEXT);
-        } else {
-            if (text.isEmpty()) {
-                put(selected, SealEntry.EMPTY);
-                box.setTextColor(COL_TEXT);
-                return;
-            }
-            Optional<Double> parsed = parse(text);
-            if (parsed.isEmpty()) return;
-            double pct = parsed.get();
-            if (pct >= 1.0 && pct <= 100.0) {
-                put(selected, SealEntry.ofRatio(pct / 100.0));
-                box.setTextColor(COL_TEXT);
-            } else {
-                box.setTextColor(COL_ERR);
-            }
-        }
+    private static boolean isNumberPrefix(String s) {
+        return s.isEmpty() || s.equals("-") || s.matches("-?\\d*\\.?\\d*");
     }
 
     private static boolean isBlankNumber(String s) {
@@ -665,103 +815,152 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         }
     }
 
-    private void switchMode(Mode target) {
-        if (selected == null || mode == target || selected.entry.isBoolean()) return;
+    private void onCeilingTyped(String text) {
+        if (syncing || selected == null || selected.entry.isBoolean()) return;
         SealEntry seal = sealOf(selected);
-        if (!seal.isEmpty()) {
-            double u = unsealed(selected);
-            Optional<Double> cap = seal.effectiveCeiling(u);
-            if (u <= 0.0 || cap.isEmpty()) {
-                note = Component.translatable("charmofsealing.hint.cannot_convert", shown(selected, u));
+        if (unit == Unit.VALUE) {
+            if (isBlankNumber(text)) {
+                put(selected, seal.withCeiling(Optional.empty()).withRatio(Optional.empty()));
+                ceilingBox.setTextColor(COL_TEXT);
                 return;
             }
-            if (target == Mode.PERCENT) {
-                double pct = Clamp.of(Math.round(cap.get() / u * 1000.0) / 10.0, 1.0, 100.0);
-                put(selected, SealEntry.ofRatio(pct / 100.0));
+            Optional<Double> parsed = parse(text);
+            if (parsed.isEmpty()) return;
+            double v = Clamp.of(parsed.get(), selected.entry.min(), selected.entry.max());
+            put(selected, seal.withCeiling(Optional.of(v)).withRatio(Optional.empty()));
+            ceilingBox.setTextColor(v == parsed.get() ? COL_TEXT : COL_WARN);
+        } else {
+            if (text.isEmpty()) {
+                put(selected, seal.withCeiling(Optional.empty()).withRatio(Optional.empty()));
+                ceilingBox.setTextColor(COL_TEXT);
+                return;
+            }
+            Optional<Double> parsed = parse(text);
+            if (parsed.isEmpty()) return;
+            double pct = parsed.get();
+            if (pct >= 1.0 && pct <= 100.0) {
+                put(selected, seal.withRatio(Optional.of(pct / 100.0)).withCeiling(Optional.empty()));
+                ceilingBox.setTextColor(COL_TEXT);
             } else {
-                put(selected, SealEntry.ofCeiling(round6(cap.get())));
+                ceilingBox.setTextColor(COL_ERR);
             }
         }
-        mode = target;
-        lastMode = target;
-        syncEditor();
     }
 
-    private static double round6(double v) {
-        return Double.isFinite(v) ? BigDecimal.valueOf(v).round(new MathContext(6)).doubleValue() : v;
+    private void onFloorTyped(String text) {
+        if (syncing || selected == null || selected.entry.isBoolean() || !rules.allowFloors()) return;
+        SealEntry seal = sealOf(selected);
+        if (isBlankNumber(text)) {
+            put(selected, seal.withFloor(Optional.empty()));
+            floorBox.setTextColor(COL_TEXT);
+            return;
+        }
+        Optional<Double> parsed = parse(text);
+        if (parsed.isEmpty()) return;
+        double v = Clamp.of(parsed.get(), selected.entry.min(), selected.entry.max());
+        put(selected, seal.withFloor(Optional.of(v)));
+        floorBox.setTextColor(v == parsed.get() ? COL_TEXT : COL_WARN);
     }
 
-    private void sealHere() {
+    /** Switches between an exact value and a percentage of normal, converting the limit with today's normal value. */
+    private void switchUnit() {
         if (selected == null || selected.entry.isBoolean()) return;
-        mode = Mode.VALUE;
-        lastMode = Mode.VALUE;
-        double u = Clamp.of(unsealed(selected), selected.entry.min(), selected.entry.max());
-        put(selected, SealEntry.ofCeiling(u));
-        syncEditor();
-    }
-
-    private void clearSeal() {
-        if (selected == null) return;
-        put(selected, SealEntry.EMPTY);
-        syncEditor();
-    }
-
-    private void setBoolean(boolean forbid) {
-        if (selected == null) return;
-        put(selected, forbid ? SealEntry.ofCeiling(0.0) : SealEntry.EMPTY);
-        syncEditor();
-    }
-
-    private void togglePresets() {
-        presetMode = !presetMode;
-        note = null;
-        refilter(presetMode ? AttributeList.ScrollMode.TOP : AttributeList.ScrollMode.CENTER_SELECTED);
-        syncEditor();
-    }
-
-    /** Seals every attribute of the preset that this player has at its base value. */
-    void applyPreset(CapabilitySeal preset) {
-        Row first = null;
-        for (Identifier id : preset.attributes()) {
-            for (Row r : all) {
-                if (!r.entry.id().equals(id)) continue;
-                AttributeInstance inst = minecraft.player.getAttribute(r.entry.holder());
-                double base = inst == null ? 0.0 : inst.getBaseValue();
-                double cap = r.entry.isBoolean() ? 0.0 : Clamp.of(base, r.entry.min(), r.entry.max());
-                working.put(r.entry.id(), SealEntry.ofCeiling(cap));
-                if (first == null) first = r;
+        Unit target = unit == Unit.VALUE ? Unit.PERCENT : Unit.VALUE;
+        SealEntry seal = sealOf(selected);
+        double u = unsealed(selected);
+        Optional<Double> cap = seal.effectiveCeiling(u);
+        if (cap.isPresent()) {
+            if (u <= 0.0) {
+                say(Component.translatable("charmofsealing.screen.flash.cannot_convert", SealText.number(u)), COL_WARN);
+                return;
+            }
+            if (target == Unit.PERCENT) {
+                double pct = Clamp.of(Math.round(cap.get() / u * 1000.0) / 10.0, 1.0, 100.0);
+                put(selected, seal.withRatio(Optional.of(pct / 100.0)).withCeiling(Optional.empty()));
+            } else {
+                put(selected, seal.withCeiling(Optional.of(round6(cap.get()))).withRatio(Optional.empty()));
             }
         }
-        presetMode = false;
-        note = null;
-        recomputeDirty();
-        if (first != null) {
-            selected = first;
-            mode = modeOf(first);
-        }
-        refilter(AttributeList.ScrollMode.CENTER_SELECTED);
+        unit = target;
         syncEditor();
     }
+
+    private void sealAtCurrent() {
+        if (selected == null || selected.entry.isBoolean()) return;
+        unit = Unit.VALUE;
+        double u = round6(Clamp.of(unsealed(selected), selected.entry.min(), selected.entry.max()));
+        put(selected, sealOf(selected).withCeiling(Optional.of(u)).withRatio(Optional.empty()));
+        syncEditor();
+    }
+
+    private void setBlocked(boolean blocked) {
+        if (selected == null) return;
+        put(selected, blocked ? SealEntry.ofCeiling(0.0) : SealEntry.EMPTY);
+        syncEditor();
+    }
+
+    private void removeSelected() {
+        if (selected == null) return;
+        Row row = selected;
+        working.remove(row.entry.id());
+        blank.remove(row.entry.id());
+        selected = null;
+        confirmingClose = false;
+        recomputeDirty();
+        refreshSeals(false);
+        syncEditor();
+        say(Component.translatable("charmofsealing.screen.flash.removed", row.name), COL_PENDING);
+        focusLater(sealList);
+    }
+
+    // ---- saving and the switch
 
     private void save() {
+        if (!dirty()) {
+            if (!blank.isEmpty()) {
+                blank.clear();
+                refreshSeals(false);
+                syncEditor();
+            }
+            return;
+        }
         CharmOfSealing.platform.sendToServer(new UpdateSealsPayload(menu.hand(), new HashMap<>(working)));
         lastSaved.clear();
         lastSaved.putAll(working);
+        int dropped = blank.size();
+        blank.clear();
         confirmingClose = false;
-        recomputeDirty();
-        if (selected != null) mode = modeOf(selected);
+        refreshSeals(false);
         syncEditor();
+        Component msg = Component.translatable("charmofsealing.screen.flash.saved", working.size());
+        if (dropped > 0) msg = msg.copy().append(" ").append(Component.translatable("charmofsealing.screen.flash.saved_blank", dropped));
+        say(msg, COL_ON);
     }
 
-    private void revert() {
+    private void undo() {
         working.clear();
         working.putAll(lastSaved);
+        blank.clear();
         confirmingClose = false;
-        note = null;
         recomputeDirty();
-        refilter(AttributeList.ScrollMode.KEEP);
-        if (selected != null) mode = modeOf(selected);
+        refreshSeals(false);
+        if (selected != null) unit = unitOf(selected);
         syncEditor();
+        say(Component.translatable("charmofsealing.screen.flash.undone"), COL_DIM);
+    }
+
+    private void toggleCharm() {
+        CharmOfSealing.platform.sendToServer(new ToggleCharmPayload(menu.hand()));
+    }
+
+    private Component toggleLabel() {
+        return Component.translatable(menu.profile().active() ? "charmofsealing.screen.on" : "charmofsealing.screen.off");
+    }
+
+    private void say(Component message, int colour) {
+        flash = message;
+        flashColour = colour;
+        flashTicks = FLASH_TICKS;
     }
 
     // ---- screen lifecycle
@@ -773,7 +972,16 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             minecraft.player.closeContainer();
             return;
         }
-        if (toggleButton != null) toggleButton.setMessage(toggleLabel());
+        if (flashTicks > 0 && --flashTicks == 0) flash = null;
+        boolean active = menu.profile().active();
+        if (active != lastActive) {
+            lastActive = active;
+            say(Component.translatable(active ? "charmofsealing.screen.flash.on" : "charmofsealing.screen.flash.off"), active ? COL_ON : COL_DIM);
+        }
+        if (toggleButton != null) {
+            toggleButton.setMessage(toggleLabel());
+            toggleButton.lit = active;
+        }
     }
 
     @Override
@@ -783,9 +991,14 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
 
     @Override
     public void onClose() {
-        if (dirty && !confirmingClose) {
+        if (dirty() && !confirmingClose) {
             confirmingClose = true;
+            if (view == View.PICK) {
+                view = View.MAIN;
+                applyView();
+            }
             syncEditor();
+            setFocused(saveButton);
             return;
         }
         minecraft.player.closeContainer();
@@ -802,50 +1015,53 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
         boolean inBox = getFocused() instanceof EditBox b && b.canConsumeInput();
-        if (confirmingClose && key == KEY_ESC) {
-            confirmingClose = false;
-            syncEditor();
+        if (key == KEY_ESC) {
+            if (confirmingClose) {
+                confirmingClose = false;
+                syncEditor();
+                return true;
+            }
+            if (view == View.PICK) {
+                showMain();
+                return true;
+            }
+            if (inBox) {
+                setFocused(sealList);
+                return true;
+            }
+            onClose();
             return true;
         }
         if (key == KEY_S && event.hasControlDown()) {
-            if (dirty) save();
+            save();
             return true;
         }
         if (key == KEY_F && event.hasControlDown()) {
-            if (search.active) setFocused(search);
+            openPicker();
             return true;
         }
-        if (key == KEY_PAGE_UP) {
-            list.scrollBy(-(rows - 1) * ROW_H);
+        if (view == View.PICK && getFocused() == search && (key == KEY_ENTER || key == KEY_KP_ENTER)) {
+            AttributeList.Line first = pickList.firstRow();
+            if (first != null && first.row() != null) addSeal(first.row());
             return true;
         }
-        if (key == KEY_PAGE_DOWN) {
-            list.scrollBy((rows - 1) * ROW_H);
+        if (view == View.PICK && getFocused() == search && key == KEY_DOWN) {
+            setFocused(pickList);
+            if (pickList.selected() == null) {
+                AttributeList.Line first = pickList.firstRow();
+                if (first != null) {
+                    pickList.select(first);
+                    onSelect(pickList, first);
+                }
+            }
             return true;
         }
-        if (!inBox && key == KEY_HOME) {
-            list.setScrollAmount(0.0);
+        if (view == View.MAIN && getFocused() == ceilingBox && (key == KEY_ENTER || key == KEY_KP_ENTER)) {
+            setFocused(sealList);
             return true;
         }
-        if (!inBox && key == KEY_END) {
-            list.setScrollAmount(list.getMaxScroll());
-            return true;
-        }
-        if (getFocused() == search && (key == KEY_ENTER || key == KEY_KP_ENTER)) {
-            selectFirst(true);
-            return true;
-        }
-        if (getFocused() == search && key == KEY_DOWN) {
-            setFocused(list);
-            if (list.getSelected() == null) selectFirst(false);
-            return true;
-        }
-        if (getFocused() == list && (key == KEY_ENTER || key == KEY_KP_ENTER) && GuiCompat.isVisible(box)) {
-            focusBox();
-            return true;
-        }
-        if (!inBox && key == KEY_DELETE && selected != null && !presetMode && !confirmingClose) {
-            clearSeal();
+        if (!inBox && key == KEY_DELETE && view == View.MAIN && selected != null) {
+            removeSelected();
             return true;
         }
         if (!inBox) {
@@ -856,205 +1072,245 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             }
             return false;
         }
-        EditBox focusedBox = (EditBox) getFocused();
-        if (key == KEY_ESC) {
-            setFocused(null);
-            return true;
-        }
         if (key == KEY_TAB) return super.keyPressed(event);
-        return focusedBox.keyPressed(event) || focusedBox.canConsumeInput();
-    }
-
-    private void selectFirst(boolean thenBox) {
-        AttributeList.Item first = list.firstSelectable();
-        if (first == null) return;
-        if (first.row != null) list.setSelected(first);
-        if (thenBox && GuiCompat.isVisible(box)) {
-            focusBox();
-        } else {
-            setFocused(list);
-        }
-    }
-
-    private void focusBox() {
-        setFocused(box);
-        box.moveCursorToEnd(false);
-        box.setHighlightPos(0);
-    }
-
-    @Override
-    public void resize(int w, int h) {
-        String query = search == null ? "" : search.getValue();
-        super.resize(w, h);
-        syncing = true;
-        search.setValue(query);
-        syncing = false;
-        refilter(AttributeList.ScrollMode.CENTER_SELECTED);
-        syncEditor();
+        EditBox box = (EditBox) getFocused();
+        return box.keyPressed(event) || box.canConsumeInput();
     }
 
     // ---- drawing
 
     @Override
     protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int x = leftPos;
-        int y = topPos;
-        int W = imageWidth;
-        g.fill(x, y, x + W, y + imageHeight, COL_PANEL);
-        g.outline(x, y, W, imageHeight, COL_FRAME);
-        g.fill(x + 1, y + 1, x + W - 1, y + 19, COL_HEADER);
-        g.fill(x + 1, y + 19, x + W - 1, y + 20, COL_RULE);
-        g.fill(x + 6, y + 63, x + W - 6, y + 64, COL_RULE);
-        g.fill(x + 6, y + dockY - 1, x + W - 6, y + dockY, COL_RULE);
-        g.fill(x + 6, y + dockY, x + W - 6, y + dockY + DOCK_H, COL_DOCK);
-        g.outline(x + 6, y + dockY, W - 12, DOCK_H, confirmingClose ? COL_CONFIRM : COL_RULE);
+        int x = left;
+        int y = top;
+        int W = panelW;
+        g.fill(x, y, x + W, y + panelH, COL_PANEL);
+        g.outline(x, y, W, panelH, COL_FRAME);
+        g.fill(x + 1, y + 1, x + W - 1, y + 20, COL_HEADER);
+        g.fill(x + 1, y + 20, x + W - 1, y + 21, COL_RULE);
+        g.fill(x + PAD, dockY, x + W - PAD, dockY + dockH, COL_DOCK);
+        g.outline(x + PAD, dockY, W - 2 * PAD, dockH, confirmingClose ? COL_CONFIRM : COL_RULE);
+        g.fill(x + 1, footerY - 3, x + W - 1, footerY - 2, COL_RULE);
     }
 
     @Override
     protected void drawForeground(GuiGraphicsExtractor g, int mouseX, int mouseY) {
-        int x = leftPos;
-        int y = topPos;
-        int W = imageWidth;
-        g.text(font, font.plainSubstrByWidth(title.getString(), 140), x + 8, y + 6, COL_BRASS, false);
-        int limitRight = x + W - 20;
-        int nowRight = limitRight - LIMIT_W - 6;
-        int nameRight = nowRight - NOW_W - 6;
-        if (presetMode) {
-            g.text(font, Component.translatable("charmofsealing.column.preset"), x + 12, y + 55, COL_MUTED, false);
-            drawRight(g, Component.translatable("charmofsealing.column.preset_desc").getString(), limitRight, y + 55, COL_MUTED);
-        } else {
-            g.text(font, Component.translatable("charmofsealing.column.attribute"), x + 12, y + 55, COL_MUTED, false);
-            drawRight(g, Component.translatable("charmofsealing.count", filtered.size(), all.size()).getString(), nameRight, y + 55, COL_COUNT);
-            drawRight(g, Component.translatable("charmofsealing.column.now").getString(), nowRight, y + 55, COL_MUTED);
-            drawRight(g, Component.translatable("charmofsealing.column.limit").getString(), limitRight, y + 55, COL_MUTED);
-            if (mouseY >= y + 53 && mouseY < y + 63 && mouseX >= nowRight - NOW_W && mouseX <= nowRight) {
-                g.setTooltipForNextFrame(font, Tooltip.splitTooltip(minecraft, Component.translatable("charmofsealing.tooltip.column.now")), mouseX, mouseY);
+        int L = left + PAD;
+        int R = left + panelW - PAD;
+        g.text(font, font.plainSubstrByWidth(title.getString(), R - L - toggleButton.getWidth() - 8), L, top + 7, COL_BRASS, false);
+        if (view == View.MAIN) {
+            drawStatus(g, L, R, mouseX, mouseY);
+            g.text(font, Component.translatable("charmofsealing.screen.presets"), L, presetsY + 3, COL_MUTED, false);
+            int count = 0;
+            for (Row r : all) {
+                if (isListed(r)) count++;
             }
+            String heading = Component.translatable("charmofsealing.screen.seals_heading", count).getString();
+            g.text(font, font.plainSubstrByWidth(heading, addButton.getX() - L - 6), L, sectionY, COL_TEXT, false);
+            if (sealList.isEmpty()) {
+                int cy = sealList.getY() + sealList.getHeight() / 2 - 9;
+                centered(g, Component.translatable("charmofsealing.screen.empty1"), cy, COL_DIM);
+                centered(g, Component.translatable("charmofsealing.screen.empty2"), cy + 11, COL_MUTED);
+            }
+            drawEditor(g, L, R, mouseX, mouseY);
+        } else {
+            g.text(font, font.plainSubstrByWidth(Component.translatable("charmofsealing.screen.pick_title").getString(), backButton.getX() - L - 6),
+                    L, top + 24, COL_TEXT, false);
+            if (pickList.isEmpty()) {
+                centered(g, Component.translatable("charmofsealing.screen.pick_empty"), pickList.getY() + pickList.getHeight() / 2 - 4, COL_DIM);
+            }
+            drawPickInfo(g, L, R, mouseX, mouseY);
         }
-        drawEditor(g, x, y, W);
-        if (dirty && !confirmingClose) {
-            g.text(font, Component.translatable("charmofsealing.unsaved", unsavedCount), x + 140, y + footerY + 4, COL_PENDING, false);
-        }
+        drawFooter(g, mouseX, mouseY);
     }
 
-    private void drawEditor(GuiGraphicsExtractor g, int x, int y, int W) {
-        int y1 = y + dockY + 3;
-        int y3 = y + dockY + 30;
-        int avail = W - 16;
-        if (confirmingClose) {
-            g.text(font, Component.translatable("charmofsealing.confirm.title"), x + 8, y1, COL_CONFIRM_TEXT, false);
-            g.text(font, Component.translatable("charmofsealing.confirm.body1"), x + 8, y + dockY + 16, COL_DIM, false);
-            g.text(font, Component.translatable("charmofsealing.confirm.body2"), x + 8, y3, COL_DIM, false);
-        } else if (presetMode) {
-            g.text(font, Component.translatable("charmofsealing.editor.presets"), x + 8, y1, COL_MUTED, false);
-            g.text(font, Component.translatable("charmofsealing.editor.presets2"), x + 8, y3, COL_MUTED, false);
-        } else if (selected == null) {
-            g.text(font, Component.translatable("charmofsealing.editor.empty"), x + 8, y1, COL_MUTED, false);
-        } else {
-            String name = font.plainSubstrByWidth(selected.name, avail * 55 / 100);
-            g.text(font, name, x + 8, y1, COL_TEXT, false);
-            int nameEnd = 8 + font.width(name);
-            if (!selectedVisible) {
-                String hidden = Component.translatable("charmofsealing.editor.hidden").getString();
-                g.text(font, hidden, x + nameEnd + 4, y1, COL_MUTED, false);
-                nameEnd += 4 + font.width(hidden);
-            }
-            int idRoom = W - 8 - (nameEnd + 8);
-            if (idRoom >= 24) {
-                drawRight(g, font.plainSubstrByWidth(selected.entry.id().toString(), idRoom), x + W - 8, y1, COL_MUTED);
-            }
-            Hint hint = buildHint();
-            String left = font.plainSubstrByWidth(hint.left, avail);
-            g.text(font, left, x + 8, y3, hint.leftColour, false);
-            if (hint.right != null) {
-                int room = avail - font.width(left) - 8;
-                if (room >= 40) drawRight(g, font.plainSubstrByWidth(hint.right, room), x + W - 8, y3, hint.rightColour);
-            }
-        }
-    }
-
-    private Hint buildHint() {
-        Row row = selected;
-        SealEntry seal = sealOf(row);
-        double u = unsealed(row);
-        boolean pending = isPending(row);
+    private void drawStatus(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
         boolean active = menu.profile().active();
-        if (note != null) return Hint.of(note, COL_WARN);
-        if (row.entry.isBoolean()) {
-            return seal.ceiling().isPresent()
-                    ? Hint.of(Component.translatable("charmofsealing.hint.bool.forbidden"), pending ? COL_PENDING : COL_BRASS)
-                    : Hint.of(Component.translatable("charmofsealing.hint.bool.allowed", shown(row, u)), pending ? COL_PENDING : COL_DIM);
+        int saved = lastSaved.size();
+        int holding = 0;
+        for (Row r : all) {
+            if (lastSaved.containsKey(r.entry.id()) && active && target(r, lastSaved.get(r.entry.id())).isPresent()) holding++;
         }
-        if (seal.floor().isPresent()) {
-            return Hint.of(Component.translatable("charmofsealing.hint.legacy_floor", fmt(seal.floor().get())), COL_WARN);
-        }
-        String text = box.getValue();
-        String normal = shown(row, u);
-        if (mode == Mode.VALUE) {
-            Optional<Double> parsed = isBlankNumber(text) ? Optional.empty() : parse(text);
-            if (parsed.isEmpty() || seal.isEmpty()) {
-                return Hint.of(Component.translatable("charmofsealing.hint.none", normal, fmt(u)), pending ? COL_PENDING : COL_DIM);
-            }
-            double v = parsed.get();
-            double c = Clamp.of(v, row.entry.min(), row.entry.max());
-            if (c != v) {
-                return Hint.of(Component.translatable("charmofsealing.hint.out_of_range", fmt(v), fmt(row.entry.min()), fmt(row.entry.max()), fmt(c)), COL_WARN);
-            }
-            boolean binding = u > c + EPS;
-            String left = Component.translatable("charmofsealing.cell.value", fmt(c)).getString();
-            String inGame = shown(row, c);
-            if (!binding && !inGame.equals(fmt(c))) {
-                left = left + Component.translatable("charmofsealing.hint.in_game", inGame).getString();
-            }
-            return new Hint(left, pending ? COL_PENDING : (binding ? COL_BRASS : COL_DIM),
-                    normalReadout(row, u, c, binding, active), binding ? COL_BRASS : COL_DIM);
-        }
-        Optional<Double> parsed = parse(text);
-        if (text.isEmpty() || seal.isEmpty()) {
-            return Hint.of(Component.translatable("charmofsealing.hint.none", normal, fmt(u)), pending ? COL_PENDING : COL_DIM);
-        }
-        if (parsed.isEmpty() || parsed.get() < 1.0 || parsed.get() > 100.0) {
-            return Hint.of(Component.translatable("charmofsealing.hint.percent_invalid"), COL_ERR);
-        }
-        double pct = parsed.get();
-        if (pct >= 100.0) return Hint.of(Component.translatable("charmofsealing.hint.percent_full"), COL_MUTED);
-        double c = pct / 100.0 * u;
-        boolean binding = u > c + EPS;
-        String left = Component.translatable("charmofsealing.hint.percent", fmt(pct), fmt(c)).getString();
-        String right;
-        int rightColour;
-        if (seal.ceiling().isPresent() && seal.ratio().isPresent()) {
-            right = Component.translatable("charmofsealing.hint.also_ceiling", fmt(seal.ceiling().get())).getString();
-            rightColour = COL_WARN;
+        Component text;
+        if (!active) {
+            text = Component.translatable("charmofsealing.screen.status.off");
+        } else if (saved == 0) {
+            text = Component.translatable("charmofsealing.screen.status.on_empty");
         } else {
-            right = normalReadout(row, u, c, binding, active);
-            rightColour = binding ? COL_BRASS : COL_DIM;
+            text = Component.translatable("charmofsealing.screen.status.on", holding, saved);
         }
-        return new Hint(left, pending ? COL_PENDING : (binding ? COL_BRASS : COL_DIM), right, rightColour);
-    }
-
-    private String normalReadout(Row row, double u, double cap, boolean binding, boolean active) {
-        String normal = shown(row, u);
-        if (!binding) return Component.translatable("charmofsealing.hint.normal_free", normal).getString();
-        String key = active ? "charmofsealing.hint.normal_capped" : "charmofsealing.hint.normal_capped_inactive";
-        return Component.translatable(key, normal, shown(row, cap)).getString();
-    }
-
-    private void drawRight(GuiGraphicsExtractor g, String text, int right, int y, int colour) {
-        g.text(font, text, right - font.width(text), y, colour, false);
-    }
-
-    private record Hint(String left, int leftColour, @Nullable String right, int rightColour) {
-        static Hint of(String left, int colour) {
-            return new Hint(left, colour, null, 0);
+        MutableComponent tip = Component.translatable(active ? "charmofsealing.screen.status.on.tip" : "charmofsealing.screen.status.off.tip");
+        if (rules.charmSlotOnly()) {
+            tip.append("\n").append(Component.translatable("charmofsealing.screen.status.slot_only"));
         }
+        String line = text.getString();
+        if (rules.charmSlotOnly()) {
+            String withSlot = line + " " + Component.translatable("charmofsealing.screen.status.slot_short").getString();
+            if (font.width(withSlot) <= R - L) line = withSlot;
+        }
+        trimmed(g, line, L, top + 24, R - L, active ? COL_ON : COL_DIM, mouseX, mouseY, tip);
+    }
 
-        static Hint of(Component left, int colour) {
-            return of(left.getString(), colour);
+    private void drawEditor(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
+        int y = dockY;
+        int innerL = L + 5;
+        int innerR = R - 5;
+        if (confirmingClose) {
+            g.text(font, Component.translatable("charmofsealing.screen.confirm1"), innerL, y + 8, 0xFFFFC0C0, false);
+            trimmed(g, Component.translatable("charmofsealing.screen.confirm2").getString(), innerL, y + 22, innerR - innerL, COL_DIM, mouseX, mouseY, null);
+            trimmed(g, Component.translatable("charmofsealing.screen.confirm3").getString(), innerL, y + 34, innerR - innerL, COL_MUTED, mouseX, mouseY, null);
+            return;
+        }
+        if (selected == null) {
+            trimmed(g, Component.translatable("charmofsealing.screen.editor.empty1").getString(), innerL, y + 8, innerR - innerL, COL_DIM, mouseX, mouseY, null);
+            trimmed(g, Component.translatable("charmofsealing.screen.editor.empty2").getString(), innerL, y + 20, innerR - innerL, COL_MUTED, mouseX, mouseY, null);
+            trimmed(g, Component.translatable("charmofsealing.screen.editor.empty3").getString(), innerL, y + 32, innerR - innerL, COL_MUTED, mouseX, mouseY, null);
+            return;
+        }
+        Row row = selected;
+        int nameRight = removeButton.getX() - 6;
+        String name = font.plainSubstrByWidth(row.name, nameRight - innerL);
+        g.text(font, name, innerL, y + 6, COL_BRASS, false);
+        if (showIds) {
+            int idLeft = innerL + font.width(name) + 5;
+            if (nameRight - idLeft >= 20) {
+                g.text(font, font.plainSubstrByWidth(row.entry.id().toString(), nameRight - idLeft), idLeft, y + 6, COL_MUTED, false);
+            }
+        }
+        trimmed(g, row.entry.description().getString(), innerL, y + 18, innerR - innerL, COL_DIM, mouseX, mouseY, row.entry.description());
+        if (!row.entry.isBoolean()) {
+            g.text(font, Component.translatable("charmofsealing.screen.ceiling"), innerL, y + 33, COL_TEXT, false);
+            if (rules.allowFloors()) {
+                g.text(font, Component.translatable("charmofsealing.screen.floor"), innerL, y + 49, COL_TEXT, false);
+            }
+        }
+        Outcome outcome = outcome(row);
+        int resultY = y + dockH - 13;
+        trimmed(g, outcome.text.getString(), innerL, resultY, innerR - innerL, outcome.colour, mouseX, mouseY, outcome.detail);
+    }
+
+    private void drawPickInfo(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
+        int y = dockY;
+        int innerL = L + 5;
+        int innerR = R - 5;
+        Row row = picked;
+        if (row == null) {
+            trimmed(g, Component.translatable("charmofsealing.screen.pick.info1", pickCount).getString(), innerL, y + 8, innerR - innerL, COL_DIM, mouseX, mouseY, null);
+            trimmed(g, Component.translatable("charmofsealing.screen.pick.info2").getString(), innerL, y + 20, innerR - innerL, COL_MUTED, mouseX, mouseY, null);
+            trimmed(g, Component.translatable("charmofsealing.screen.pick.info3").getString(), innerL, y + 32, innerR - innerL, COL_MUTED, mouseX, mouseY, null);
+            return;
+        }
+        String name = font.plainSubstrByWidth(row.name, innerR - innerL);
+        g.text(font, name, innerL, y + 6, COL_BRASS, false);
+        if (showIds) {
+            int idLeft = innerL + font.width(name) + 5;
+            if (innerR - idLeft >= 20) g.text(font, font.plainSubstrByWidth(row.entry.id().toString(), innerR - idLeft), idLeft, y + 6, COL_MUTED, false);
+        }
+        trimmed(g, row.entry.description().getString(), innerL, y + 18, innerR - innerL, COL_DIM, mouseX, mouseY, row.entry.description());
+        String now = row.entry.isBoolean()
+                ? Component.translatable("charmofsealing.screen.pick.ability").getString()
+                : Component.translatable("charmofsealing.screen.pick.now", SealText.number(unsealed(row))).getString();
+        trimmed(g, now, innerL, y + 30, innerR - innerL, COL_TEXT, mouseX, mouseY, null);
+        String action = Component.translatable(isListed(row) ? "charmofsealing.screen.pick.edit" : "charmofsealing.screen.pick.add").getString();
+        trimmed(g, action, innerL, y + dockH - 13, innerR - innerL, COL_PENDING, mouseX, mouseY, null);
+    }
+
+    private void drawFooter(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+        int from = undoButton.getX() + undoButton.getWidth() + 6;
+        int to = doneButton.getX() - 6;
+        if (to - from < 16) return;
+        Component text;
+        int colour;
+        if (confirmingClose) {
+            text = Component.translatable("charmofsealing.screen.unsaved_confirm");
+            colour = 0xFFFFC0C0;
+        } else if (flash != null) {
+            text = flash;
+            colour = flashColour;
+        } else if (dirty()) {
+            text = Component.translatable("charmofsealing.screen.unsaved", unsavedCount());
+            colour = COL_PENDING;
+        } else {
+            return;
+        }
+        String s = text.getString();
+        String cut = font.plainSubstrByWidth(s, to - from);
+        int x = from + (to - from - font.width(cut)) / 2;
+        g.text(font, cut, x, footerY + 4, colour, false);
+        if (!cut.equals(s) && mouseX >= from && mouseX < to && mouseY >= footerY && mouseY < footerY + 16) {
+            tooltip(g, text, mouseX, mouseY);
         }
     }
 
-    enum Mode {
+    /** What the selected seal does, in a sentence, with the player's current value. */
+    private Outcome outcome(Row row) {
+        SealEntry seal = sealOf(row);
+        boolean active = menu.profile().active();
+        double u = unsealed(row);
+        String now = SealText.number(u);
+        if (row.entry.isBoolean()) {
+            if (seal.ceiling().isPresent()) {
+                return new Outcome(Component.translatable(active ? "charmofsealing.screen.does.blocked" : "charmofsealing.screen.does.blocked_off"),
+                        active ? COL_BRASS : COL_DIM, null);
+            }
+            return new Outcome(Component.translatable("charmofsealing.screen.does.allowed"), COL_WARN, null);
+        }
+        if (seal.isEmpty()) {
+            return new Outcome(Component.translatable("charmofsealing.screen.does.nothing", now), COL_WARN, null);
+        }
+        MutableComponent detail = Component.translatable("charmofsealing.screen.does.detail", SealText.rule(seal, false), now);
+        String shownNow = row.entry.formatted(u).getString();
+        if (!shownNow.equals(now)) detail.append("\n").append(Component.translatable("charmofsealing.screen.does.in_game", shownNow));
+        if (seal.floor().isPresent() && !rules.allowFloors()) {
+            detail.append("\n").append(Component.translatable("charmofsealing.screen.does.old_floor", SealText.number(seal.floor().get())));
+        }
+        if (seal.ceiling().isPresent() && seal.ratio().isPresent()) {
+            detail.append("\n").append(Component.translatable("charmofsealing.screen.does.both", SealText.number(seal.ceiling().get())));
+        }
+        Optional<Double> target = target(row, seal);
+        if (target.isEmpty()) {
+            return new Outcome(Component.translatable("charmofsealing.screen.does.free", now), COL_DIM, detail);
+        }
+        String t = SealText.number(target.get());
+        boolean raising = seal.floor().isPresent() && target.get() > u;
+        String key = raising
+                ? (active ? "charmofsealing.screen.does.raising" : "charmofsealing.screen.does.raising_off")
+                : (active ? "charmofsealing.screen.does.holding" : "charmofsealing.screen.does.holding_off");
+        return new Outcome(Component.translatable(key, t, now), active ? COL_BRASS : COL_DIM, detail);
+    }
+
+    private record Outcome(Component text, int colour, @Nullable Component detail) {}
+
+    /** Draws one line cut to fit; hovering it shows the tooltip, or the whole line when it was cut. */
+    private void trimmed(GuiGraphicsExtractor g, String text, int x, int y, int maxW, int colour, int mouseX, int mouseY, @Nullable Component tip) {
+        String cut = font.plainSubstrByWidth(text, Math.max(0, maxW));
+        g.text(font, cut, x, y, colour, false);
+        boolean over = mouseX >= x && mouseX < x + Math.max(font.width(cut), 1) && mouseY >= y - 1 && mouseY < y + 9;
+        if (!over) return;
+        if (tip != null) {
+            tooltip(g, tip, mouseX, mouseY);
+        } else if (!cut.equals(text)) {
+            tooltip(g, Component.literal(text), mouseX, mouseY);
+        }
+    }
+
+    private void centered(GuiGraphicsExtractor g, Component text, int y, int colour) {
+        int L = left + PAD;
+        int R = left + panelW - PAD;
+        String cut = font.plainSubstrByWidth(text.getString(), R - L);
+        g.text(font, cut, L + (R - L - font.width(cut)) / 2, y, colour, false);
+    }
+
+    private void tooltip(GuiGraphicsExtractor g, Component text, int mouseX, int mouseY) {
+        g.setTooltipForNextFrame(font, Tooltip.splitTooltip(minecraft, text), mouseX, mouseY);
+    }
+
+    enum View {
+        MAIN,
+        PICK
+    }
+
+    enum Unit {
         VALUE,
         PERCENT
     }
@@ -1066,6 +1322,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         final String lowId;
         final String lowPath;
         final String lowNs;
+        final String lowMod;
+        final String lowCategory;
 
         Row(AttributeCatalog.Entry entry) {
             this.entry = entry;
@@ -1074,22 +1332,19 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             this.lowId = entry.id().toString().toLowerCase(Locale.ROOT);
             this.lowPath = entry.id().getPath().replace('_', ' ').toLowerCase(Locale.ROOT);
             this.lowNs = entry.id().getNamespace().toLowerCase(Locale.ROOT);
-        }
-    }
-
-    enum Sort {
-        NAME("charmofsealing.sort.name"),
-        MOD("charmofsealing.sort.mod"),
-        SEALED("charmofsealing.sort.sealed");
-
-        final String key;
-
-        Sort(String key) {
-            this.key = key;
+            this.lowMod = AttributeCatalog.modName(entry.id().getNamespace()).toLowerCase(Locale.ROOT);
+            this.lowCategory = entry.category().label().getString().toLowerCase(Locale.ROOT);
         }
 
-        Sort next() {
-            return values()[(ordinal() + 1) % values().length];
+        /** Every word of the search appears in the name, id, mod or group. */
+        boolean matches(String words) {
+            for (String word : words.split(" ")) {
+                if (!lowName.contains(word) && !lowId.contains(word) && !lowPath.contains(word)
+                        && !lowMod.contains(word) && !lowCategory.contains(word)) {
+                    return false;
+                }
+            }
+            return true;
         }
     }
 }

@@ -1,6 +1,7 @@
 package net.wbmjunior.charmofsealing.fabric;
 
 import net.fabricmc.api.ModInitializer;
+import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentRegistry;
 import net.fabricmc.fabric.api.attachment.v1.AttachmentType;
 import net.fabricmc.fabric.api.creativetab.v1.CreativeModeTabEvents;
@@ -25,6 +26,7 @@ import net.wbmjunior.charmofsealing.data.PlayerSealingData;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
 
@@ -52,6 +54,7 @@ public final class CharmOfSealingFabric implements ModInitializer {
 
         PayloadTypeRegistry.serverboundPlay().register(UpdateSealsPayload.TYPE, UpdateSealsPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ToggleCharmPayload.TYPE, ToggleCharmPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(SealRulesPayload.TYPE, SealRulesPayload.STREAM_CODEC);
         // Fabric runs play payload handlers on the server thread.
         ServerPlayNetworking.registerGlobalReceiver(UpdateSealsPayload.TYPE, (payload, context) ->
                 UpdateSealsPayload.handle(payload, context.player()));
@@ -61,6 +64,8 @@ public final class CharmOfSealingFabric implements ModInitializer {
         // The vanilla tab keys are private on Fabric, so the tab is named by its id.
         CreativeModeTabEvents.modifyOutputEvent(ResourceKey.create(Registries.CREATIVE_MODE_TAB,
                 Identifier.withDefaultNamespace("tools_and_utilities"))).register(output -> output.accept(charm));
+        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
+                CharmOfSealing.registerCommands(dispatcher));
         ServerLifecycleEvents.SERVER_STARTED.register(CharmOfSealing::onServerStarted);
         ServerTickEvents.END_SERVER_TICK.register(CharmOfSealing::onServerTick);
         ServerPlayConnectionEvents.JOIN.register((handler, sender, server) -> CharmOfSealing.onPlayerJoin(handler.player));
