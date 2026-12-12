@@ -20,6 +20,7 @@ import net.wbmjunior.charmofsealing.seal.SealDefinitions;
 
 import java.util.HashMap;
 import java.util.HashSet;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.Set;
@@ -27,7 +28,8 @@ import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
- * Applies the seals of a player's active charm every server tick. Each sealed attribute gets one
+ * Applies the seals of a player's switched-on charms every server tick. With several charms on, all of
+ * their seals count and the strictest limit wins for each stat. Each sealed attribute gets one
  * transient modifier that pulls its value down to the ceiling (or up to a floor); the modifier is
  * recomputed each tick from the value without it, so the seal follows gear and effects. Stats the config
  * lists as unsealable are skipped, so their seals stop working as soon as they're added to the list.
@@ -40,13 +42,12 @@ public final class SealingEnforcer {
 
     public static void tick(Player player) {
         if (player.level().isClientSide()) return;
-        Optional<ItemStack> charm = Charms.findActive(player);
+        SealProfile profile = activeProfile(player);
         Map<Identifier, Double> applied = APPLIED.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
-        if (charm.isEmpty()) {
+        if (!profile.active()) {
             if (!applied.isEmpty()) clearAll(player, applied);
             return;
         }
-        SealProfile profile = CharmOfSealingItem.profile(charm.get());
         SealRules rules = SealRules.server();
         Set<Identifier> wanted = new HashSet<>();
         profile.seals().forEach((attributeId, entry) -> {
@@ -63,6 +64,8 @@ public final class SealingEnforcer {
             removeModifier(player, id);
             return true;
         });
+        // Lower health to a sealed max at once, rather than waiting for the game to notice the new max.
+        if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
         SealDefinitions.activeFor(profile, rules).forEach(seal -> {
             seal.effects().forEach(effectId -> BuiltInRegistries.MOB_EFFECT.get(effectId).ifPresent(effect -> {
                 if (player.hasEffect(effect)) player.removeEffect(effect);
@@ -79,12 +82,18 @@ public final class SealingEnforcer {
     /** Whether a mob effect may be applied to this entity. False when its active charm seals the effect. */
     public static boolean allowEffect(LivingEntity entity, MobEffectInstance effect) {
         if (!(entity instanceof Player player) || player.level().isClientSide()) return true;
-        Optional<ItemStack> charm = Charms.findActive(player);
-        if (charm.isEmpty()) return true;
+        SealProfile profile = activeProfile(player);
+        if (!profile.active()) return true;
         Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
         if (id == null) return true;
-        return SealDefinitions.activeFor(CharmOfSealingItem.profile(charm.get()), SealRules.server()).stream()
+        return SealDefinitions.activeFor(profile, SealRules.server()).stream()
                 .noneMatch(seal -> seal.effects().contains(id));
+    }
+
+    /** The seals of every switched-on charm the player carries, combined. Off when there are none. */
+    public static SealProfile activeProfile(Player player) {
+        List<ItemStack> charms = Charms.findAllActive(player);
+        return SealProfile.combine(charms.stream().map(CharmOfSealingItem::profile).toList());
     }
 
     /** Forgets a player who left. Their modifiers are transient, so nothing needs removing. */

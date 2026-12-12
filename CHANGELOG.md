@@ -1,5 +1,17 @@
 # Changelog
 
+## 3.0.1
+
+### Fixed
+- Turning the charm on or off, and saving seals, now shows right away in the charm screen. Before, the screen kept showing the old state until you closed and reopened it, so the on/off button seemed to do nothing.
+- A seal on max health lowers your health to the new max right away.
+- A preset only counts as on once every one of its stats is sealed. Before, sealing one stat that belongs to a preset, like movement speed, lit up the whole preset (Swimming), listed it as sealed in the tooltip and blocked its effects (Dolphin's Grace and Conduit Power). Clicking a half-set preset now fills in only the missing stats and keeps the seals you already set.
+
+### Changed
+- The on/off button now says what it does, "Turn on" or "Turn off", and the charm's state ("On" or "Off") is shown beside it.
+- Turning the charm on saves any changes you haven't saved yet, so the seals you just set start working.
+- Every charm you carry that's switched on now counts. Before, only the first one did. When two charms seal the same stat, the lower limit wins.
+
 ## 3.0.0
 
 Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.1.x, 26.2, 26.3 and 26.4), with a simpler charm screen, a tooltip that lists the seals, and a config file.

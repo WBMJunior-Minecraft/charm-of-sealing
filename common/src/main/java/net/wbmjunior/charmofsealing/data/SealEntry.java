@@ -59,6 +59,24 @@ public record SealEntry(Optional<Double> ceiling, Optional<Double> floor, Option
         return new SealEntry(ceiling, floor, value);
     }
 
+    /**
+     * This seal and another on the same stat taken together: the lower ceiling, the lower percentage and
+     * the higher floor, so each charm's limit still holds.
+     */
+    public SealEntry strictest(SealEntry other) {
+        return new SealEntry(lower(ceiling, other.ceiling), higher(floor, other.floor), lower(ratio, other.ratio));
+    }
+
+    private static Optional<Double> lower(Optional<Double> a, Optional<Double> b) {
+        if (a.isEmpty()) return b;
+        return b.isEmpty() ? a : Optional.of(Math.min(a.get(), b.get()));
+    }
+
+    private static Optional<Double> higher(Optional<Double> a, Optional<Double> b) {
+        if (a.isEmpty()) return b;
+        return b.isEmpty() ? a : Optional.of(Math.max(a.get(), b.get()));
+    }
+
     /** The lowest ceiling that applies to an attribute whose value without the charm is {@code unsealed}. */
     public Optional<Double> effectiveCeiling(double unsealed) {
         Optional<Double> fromRatio = ratio.map(r -> unsealed * r);

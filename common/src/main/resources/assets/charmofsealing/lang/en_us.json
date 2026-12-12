@@ -90,20 +90,25 @@
   "charmofsealing.stat.apothic_attributes.mining_speed": "Extra speed when breaking blocks.",
   "charmofsealing.stat.caelus.fall_flying": "Lets you glide as if you wore an elytra.",
 
-  "charmofsealing.screen.on": "Charm: On",
-  "charmofsealing.screen.off": "Charm: Off",
-  "charmofsealing.screen.toggle.tip": "Switch the charm on or off. Your seals stay on the charm either way.",
+  "charmofsealing.screen.on": "On",
+  "charmofsealing.screen.off": "Off",
+  "charmofsealing.screen.turn_on": "Turn on",
+  "charmofsealing.screen.turn_off": "Turn off",
+  "charmofsealing.screen.toggle.tip.on": "The charm is on and its saved seals are working. Turn it off to pause them; they stay on the charm.",
+  "charmofsealing.screen.toggle.tip.off": "The charm is off, so its seals aren't doing anything. Turn it on to start them.",
+  "charmofsealing.screen.toggle.tip.off_unsaved": "The charm is off. Turning it on saves your changes first, then starts the seals.",
   "charmofsealing.screen.status.on": "On: %s of %s seals are holding you back right now.",
   "charmofsealing.screen.status.on_empty": "On, but there are no seals yet.",
   "charmofsealing.screen.status.off": "Off: your seals are saved but not doing anything.",
   "charmofsealing.screen.status.on.tip": "While the charm is on, each saved seal keeps its stat inside the limit you set.",
-  "charmofsealing.screen.status.off.tip": "Switch the charm on with the button at the top right.",
+  "charmofsealing.screen.status.off.tip": "Turn the charm on with the button at the top right.",
   "charmofsealing.screen.status.slot_short": "(charm slot only)",
   "charmofsealing.screen.status.slot_only": "On this server the charm only works from your charm slot, or your off hand if there is no charm slot.",
 
   "charmofsealing.screen.presets": "Presets",
   "charmofsealing.screen.preset.add": "Click to seal these stats at your normal values.",
   "charmofsealing.screen.preset.remove": "Sealed. Click to remove these seals.",
+  "charmofsealing.screen.preset.partial": "%s of %s of these stats are sealed. Click to seal the rest at your normal values; the preset counts once all are sealed.",
   "charmofsealing.screen.preset.none": "None of these stats exist in this game.",
 
   "charmofsealing.screen.seals": "Seals on this charm",
@@ -192,5 +197,6 @@
   "charmofsealing.screen.flash.preset_removed": "%s: seals removed. Save to keep it.",
   "charmofsealing.screen.flash.cannot_convert": "Can't switch while your normal value is %s.",
   "charmofsealing.screen.flash.on": "The charm is on.",
+  "charmofsealing.screen.flash.saved_on": "Saved, and the charm is on.",
   "charmofsealing.screen.flash.off": "The charm is off."
 }

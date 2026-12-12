@@ -36,6 +36,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.crafting.Recipe;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
+import net.wbmjunior.charmofsealing.seal.SealDefinitions;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
 import net.wbmjunior.charmofsealing.command.CharmCommand;
 import net.wbmjunior.charmofsealing.config.CharmConfig;
@@ -183,12 +184,16 @@ public final class SelfTest {
             checkNear("max health is back to 20", value(alice, Attributes.MAX_HEALTH), 20.0);
             check("the seal's modifier is gone",
                     !alice.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(SealingEnforcer.modifierIdFor(id(Attributes.MOVEMENT_SPEED))));
+            alice.setHealth(20.0f);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.MOVEMENT_SPEED), SealEntry.ofRatio(0.5),
+                    id(Attributes.MAX_HEALTH), SealEntry.ofRatio(0.5),
                     id(Attributes.LUCK), SealEntry.ofFloor(2.0))).withActive(true));
         });
         then(3, "ratio and old floor seals", () -> {
             checkNear("a 50% seal halves movement speed", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("a 50% health seal halves max health", value(alice, Attributes.MAX_HEALTH), 10.0);
+            check("a 50% health seal brings health down to the new max", alice.getHealth() <= 10.0f + 1.0E-4f);
             checkNear("an old floor seal lifts luck from 0 to 2", value(alice, Attributes.LUCK), 2.0);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY);
         });
@@ -197,11 +202,27 @@ public final class SelfTest {
             checkNear("movement speed is back to 0.1 once the seal is gone", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
             alice.getAttribute(Attributes.ATTACK_DAMAGE).addTransientModifier(new AttributeModifier(SWORD, 5.0, AttributeModifier.Operation.ADD_VALUE));
             check("Strength can be applied while no charm is active", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
+            alice.removeEffect(MobEffects.STRENGTH);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0))).withActive(true));
         });
-        then(3, "melee preset", () -> {
+        then(3, "one stat of a preset", () -> {
             checkNear("attack damage with a +5 weapon is capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
+            SealProfile one = CharmOfSealingItem.profile(charm);
+            check("sealing only attack damage doesn't count as the melee preset",
+                    !SealDefinitions.fullySealed(SealDefinitions.MELEE, one, SealRules.DEFAULT) && SealDefinitions.sealedIn(one, SealRules.DEFAULT).isEmpty());
+            check("the tooltip doesn't call melee sealed when only attack damage is",
+                    CharmOfSealingItem.sealLines(one).size() == one.seals().size());
+            check("sealing only attack damage doesn't block Strength", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
+            Map<Identifier, SealEntry> all = new HashMap<>();
+            for (Identifier stat : SealDefinitions.sealableStats(SealDefinitions.MELEE, SealRules.DEFAULT)) all.put(stat, SealEntry.ofRatio(1.0));
+            all.put(id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0));
+            CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(all).withActive(true));
+        });
+        then(3, "melee preset", () -> {
+            check("sealing every melee stat counts as the melee preset",
+                    SealDefinitions.fullySealed(SealDefinitions.MELEE, CharmOfSealingItem.profile(charm), SealRules.DEFAULT));
+            checkNear("attack damage with a +5 weapon is still capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
             check("the melee seal removes an existing Strength effect", !alice.hasEffect(MobEffects.STRENGTH));
             boolean added = alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600));
             check("the melee seal blocks a new Strength effect", !added && !alice.hasEffect(MobEffects.STRENGTH));
@@ -233,7 +254,31 @@ public final class SelfTest {
         });
         then(3, "charm in the off hand", () -> {
             checkNear("a charm in the off hand seals too", value(alice, Attributes.MOVEMENT_SPEED), 0.07);
+            ItemStack second = new ItemStack(CharmOfSealing.charm.get());
+            CharmOfSealingItem.setProfile(second, SealProfile.EMPTY.withSeals(Map.of(
+                    id(Attributes.MOVEMENT_SPEED), SealEntry.ofRatio(0.5),
+                    id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(12.0))).withActive(true));
+            alice.getInventory().setItem(1, second);
+        });
+        then(3, "two charms combine", () -> {
+            checkNear("with two charms on, the stricter speed limit wins (50% of 0.1 under 0.07)", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("with two charms on, the second charm's health seal applies too", value(alice, Attributes.MAX_HEALTH), 12.0);
+            ItemStack second = alice.getInventory().getItem(1);
+            CharmOfSealingItem.setProfile(second, CharmOfSealingItem.profile(second).withActive(false));
+        });
+        then(3, "second charm off", () -> {
+            checkNear("turning the second charm off leaves the first charm's speed seal", value(alice, Attributes.MOVEMENT_SPEED), 0.07);
+            checkNear("turning the second charm off lifts its health seal", value(alice, Attributes.MAX_HEALTH), 20.0);
+            ItemStack second = alice.getInventory().getItem(1);
+            CharmOfSealingItem.setProfile(second, CharmOfSealingItem.profile(second).withActive(true));
+            CharmOfSealingItem.setProfile(charm, CharmOfSealingItem.profile(charm).withActive(false));
+        });
+        then(3, "first charm off", () -> {
+            checkNear("with only the second charm on, its speed seal applies", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("with only the second charm on, its health seal applies", value(alice, Attributes.MAX_HEALTH), 12.0);
+            alice.getInventory().setItem(1, ItemStack.EMPTY);
             alice.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            alice.setHealth(20.0f);
         });
         then(3, "no charm", () -> {
             checkNear("dropping the charm lifts its seals", value(alice, Attributes.MOVEMENT_SPEED), 0.1);

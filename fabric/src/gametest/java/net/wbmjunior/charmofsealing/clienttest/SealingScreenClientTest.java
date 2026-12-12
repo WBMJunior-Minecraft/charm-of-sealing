@@ -9,19 +9,26 @@ import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
+import net.minecraft.network.chat.Component;
+import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
+import net.wbmjunior.charmofsealing.data.SealEntry;
+import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
 import net.wbmjunior.charmofsealing.client.screen.SealingScreen;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
+import java.lang.reflect.Method;
 import java.util.Map;
+import java.util.Optional;
 
 /**
  * Opens the charm's screen in a real client and uses it the way a player would: real mouse moves and
  * clicks, not calls into the screen. Checks that "+ Add a seal" opens the picker and that clicking a
- * stat there adds a seal for it. Screenshots of each step land in the run's screenshots folder.
+ * stat there adds a seal for it, and that the on/off button and Save change the charm while the screen
+ * stays open, with the player's health sealed to match. Screenshots of each step land in the run's screenshots folder.
  */
 public class SealingScreenClientTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("Charm of Sealing screen test");
@@ -66,6 +73,68 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             clickAt(ctx, seals.getX() + 20, seals.getY() + 1 + ROW_H / 2, "the first seal in the list");
             check(ctx, field(ctx, "selected") != null, "clicking a seal in the list selects it");
             ctx.takeScreenshot("charm-4-seal-selected");
+
+            // A 50% health seal, as if set in the editor, then the on/off button pressed with a real click
+            // while the seal is still unsaved. The screen must show the charm on without being closed, the
+            // seal must be saved, and the player's health must be sealed.
+            ctx.runOnClient(mc -> {
+                working(mc).put(MAX_HEALTH, SealEntry.ofRatio(0.5));
+                call(mc, "recomputeDirty");
+            });
+            check(ctx, !clientProfile(ctx).active(), "a new charm starts off");
+            check(ctx, buttonText(ctx, "toggleButton").equals(Component.translatable("charmofsealing.screen.turn_on").getString()),
+                    "the button on an off charm says Turn on");
+            clickCentre(ctx, widget(ctx, "toggleButton"), "the Turn on button");
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("charm-5-turned-on");
+            check(ctx, clientProfile(ctx).active(), "Turn on shows the charm on while the screen is still open");
+            check(ctx, buttonText(ctx, "toggleButton").equals(Component.translatable("charmofsealing.screen.turn_off").getString()),
+                    "the button on a charm that is on says Turn off");
+            check(ctx, clientProfile(ctx).entry(MAX_HEALTH).ratio().equals(Optional.of(0.5)),
+                    "turning the charm on saves the unsaved 50% health seal");
+            check(ctx, !(Boolean) ctx.computeOnClient(mc -> call(mc, "dirty")), "nothing is left unsaved after turning on");
+            float[] health = world.getServer().computeOnServer(server -> {
+                var player = server.getPlayerList().getPlayers().get(0);
+                return new float[] {player.getMaxHealth(), player.getHealth()};
+            });
+            LOG.info("CHARM CLIENTTEST max health {}, health {}", health[0], health[1]);
+            check(ctx, Math.abs(health[0] - 10.0f) < 0.01f, "a 50% health seal halves the player's max health");
+            check(ctx, health[1] <= 10.0f + 0.01f, "the player's health drops to the sealed max");
+
+            // Change the seal and save it with a real click on Save: the screen must keep up.
+            ctx.runOnClient(mc -> {
+                working(mc).put(MAX_HEALTH, SealEntry.ofRatio(0.75));
+                call(mc, "recomputeDirty");
+            });
+            clickCentre(ctx, widget(ctx, "saveButton"), "the Save button");
+            ctx.waitTicks(10);
+            check(ctx, clientProfile(ctx).entry(MAX_HEALTH).ratio().equals(Optional.of(0.75)),
+                    "Save puts the changed seal on the charm while the screen is open");
+            float maxAfterSave = world.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().get(0).getMaxHealth());
+            check(ctx, Math.abs(maxAfterSave - 15.0f) < 0.01f, "the saved 75% health seal sets max health to 15");
+
+            // Turn it off again with a real click.
+            clickCentre(ctx, widget(ctx, "toggleButton"), "the Turn off button");
+            ctx.waitTicks(10);
+            ctx.takeScreenshot("charm-6-turned-off");
+            check(ctx, !clientProfile(ctx).active(), "Turn off shows the charm off while the screen is still open");
+            float maxOff = world.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().get(0).getMaxHealth());
+            check(ctx, Math.abs(maxOff - 20.0f) < 0.01f, "turning the charm off gives back full max health");
+
+            // One stat that belongs to a preset: the preset's chip must stay unlit. Movement speed is in Swimming.
+            ctx.runOnClient(mc -> {
+                working(mc).put(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05));
+                call(mc, "updatePresetChips");
+            });
+            AbstractWidget swimming = (AbstractWidget) ((java.util.List<?>) field(ctx, "presetChips")).get(0);
+            check(ctx, !lit(ctx, swimming), "sealing only movement speed leaves the Swimming preset unlit");
+            clickCentre(ctx, swimming, "the Swimming preset");
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("charm-7-swimming-preset");
+            check(ctx, lit(ctx, swimming), "clicking a half-set preset seals the rest and lights it");
+            check(ctx, ctx.computeOnClient(mc -> working(mc).containsKey(WATER_MOVEMENT)), "the preset adds the stats that were missing");
+            check(ctx, ctx.computeOnClient(mc -> SealEntry.ofCeiling(0.05).equals(working(mc).get(MOVEMENT_SPEED))),
+                    "the preset keeps the movement speed seal already set");
 
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(2);
@@ -139,6 +208,55 @@ public class SealingScreenClientTest implements FabricClientGameTest {
         LOG.error("CHARM CLIENTTEST FAIL: {}", what);
         failures.add(what);
         return false;
+    }
+
+    private static final Identifier MAX_HEALTH = Identifier.withDefaultNamespace("max_health");
+    private static final Identifier MOVEMENT_SPEED = Identifier.withDefaultNamespace("movement_speed");
+    private static final Identifier WATER_MOVEMENT = Identifier.withDefaultNamespace("water_movement_efficiency");
+
+    private static boolean lit(ClientGameTestContext ctx, AbstractWidget chip) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                Field f = chip.getClass().getDeclaredField("lit");
+                f.setAccessible(true);
+                return f.getBoolean(chip);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("The preset chip has no field lit", e);
+            }
+        });
+    }
+
+    private static SealProfile clientProfile(ClientGameTestContext ctx) {
+        return ctx.computeOnClient(mc -> {
+            if (!(mc.gui.screen() instanceof SealingScreen screen)) throw new AssertionError("The charm's screen isn't open: " + mc.gui.screen());
+            return screen.getMenu().profile();
+        });
+    }
+
+    private static String buttonText(ClientGameTestContext ctx, String name) {
+        AbstractWidget w = widget(ctx, name);
+        return ctx.computeOnClient(mc -> w.getMessage().getString());
+    }
+
+    @SuppressWarnings("unchecked")
+    private static Map<Identifier, SealEntry> working(net.minecraft.client.Minecraft mc) {
+        try {
+            Field f = SealingScreen.class.getDeclaredField("working");
+            f.setAccessible(true);
+            return (Map<Identifier, SealEntry>) f.get(mc.gui.screen());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("The screen has no field working", e);
+        }
+    }
+
+    private static Object call(net.minecraft.client.Minecraft mc, String method) {
+        try {
+            Method m = SealingScreen.class.getDeclaredMethod(method);
+            m.setAccessible(true);
+            return m.invoke(mc.gui.screen());
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("The screen has no method " + method, e);
+        }
     }
 
     private static int workingSize(ClientGameTestContext ctx) {

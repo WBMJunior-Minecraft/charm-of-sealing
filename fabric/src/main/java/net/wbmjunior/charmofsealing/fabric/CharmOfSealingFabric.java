@@ -26,6 +26,7 @@ import net.wbmjunior.charmofsealing.data.PlayerSealingData;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.network.CharmStatePayload;
 import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
@@ -55,6 +56,7 @@ public final class CharmOfSealingFabric implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(UpdateSealsPayload.TYPE, UpdateSealsPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ToggleCharmPayload.TYPE, ToggleCharmPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SealRulesPayload.TYPE, SealRulesPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CharmStatePayload.TYPE, CharmStatePayload.STREAM_CODEC);
         // Fabric runs play payload handlers on the server thread.
         ServerPlayNetworking.registerGlobalReceiver(UpdateSealsPayload.TYPE, (payload, context) ->
                 UpdateSealsPayload.handle(payload, context.player()));

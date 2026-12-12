@@ -1,6 +1,6 @@
 # Charm of Sealing
 
-A charm that holds your own stats back at limits you choose. Craft it, right-click it, pick what to seal (your speed, your reach, your mining speed, or whole abilities like swimming and flight), and switch it on. Seals live on the charm itself, so you can keep several charms set up different ways and hand one to a friend.
+A charm that holds your own stats back at limits you choose. Craft it, right-click it, pick what to seal (your speed, your reach, your mining speed, or whole abilities like swimming and flight), and switch it on. Seals live on the charm itself, so you can keep several charms set up different ways and hand one to a friend. If more than one charm is on, all of their seals count, and for each stat the lowest limit wins.
 
 Works on Fabric and NeoForge. On NeoForge it also works from a Curios charm slot, and with Apothic Attributes, when they're installed. Install it on the server and on every client.
 
@@ -12,7 +12,7 @@ Craft it on a crafting table: a nether star in the middle, with a netherite ingo
 
 Right-click the charm to open it. From top to bottom the screen shows:
 
-- the charm's name and its **Charm: On / Off** switch,
+- the charm's name, whether it's **On** or **Off**, and a **Turn on / Turn off** button (turning it on saves any unsaved changes first),
 - one line saying what the charm is doing right now,
 - **Presets**, which seal a whole ability in one click (click again to remove them),
 - **Seals on this charm**, the list of what it seals, with **+ Add a seal** to pick another stat by group or by search,
