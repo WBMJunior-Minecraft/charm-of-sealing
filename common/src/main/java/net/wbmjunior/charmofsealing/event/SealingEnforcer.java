@@ -63,6 +63,8 @@ public final class SealingEnforcer {
             removeModifier(player, id);
             return true;
         });
+        // Lower health to a sealed max at once, rather than waiting for the game to notice the new max.
+        if (player.getHealth() > player.getMaxHealth()) player.setHealth(player.getMaxHealth());
         SealDefinitions.activeFor(profile, rules).forEach(seal -> {
             seal.effects().forEach(effectId -> BuiltInRegistries.MOB_EFFECT.get(effectId).ifPresent(effect -> {
                 if (player.hasEffect(effect)) player.removeEffect(effect);

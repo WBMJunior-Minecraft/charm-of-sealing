@@ -1,5 +1,15 @@
 # Changelog
 
+## 3.0.1
+
+### Fixed
+- Turning the charm on or off, and saving seals, now shows right away in the charm screen. Before, the screen kept showing the old state until you closed and reopened it, so the on/off button seemed to do nothing.
+- A seal on max health lowers your health to the new max right away.
+
+### Changed
+- The on/off button now says what it does, "Turn on" or "Turn off", and the charm's state ("On" or "Off") is shown beside it.
+- Turning the charm on saves any changes you haven't saved yet, so the seals you just set start working.
+
 ## 3.0.0
 
 Ported to Minecraft 26.x, with Fabric and NeoForge builds from one codebase (26.1.x, 26.2, 26.3 and 26.4), with a simpler charm screen, a tooltip that lists the seals, and a config file.

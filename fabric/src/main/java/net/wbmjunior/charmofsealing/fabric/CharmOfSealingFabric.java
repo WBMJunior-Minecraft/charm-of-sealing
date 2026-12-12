@@ -56,6 +56,7 @@ public final class CharmOfSealingFabric implements ModInitializer {
         PayloadTypeRegistry.serverboundPlay().register(UpdateSealsPayload.TYPE, UpdateSealsPayload.STREAM_CODEC);
         PayloadTypeRegistry.serverboundPlay().register(ToggleCharmPayload.TYPE, ToggleCharmPayload.STREAM_CODEC);
         PayloadTypeRegistry.clientboundPlay().register(SealRulesPayload.TYPE, SealRulesPayload.STREAM_CODEC);
+        PayloadTypeRegistry.clientboundPlay().register(CharmStatePayload.TYPE, CharmStatePayload.STREAM_CODEC);
         // Fabric runs play payload handlers on the server thread.
         ServerPlayNetworking.registerGlobalReceiver(UpdateSealsPayload.TYPE, (payload, context) ->
                 UpdateSealsPayload.handle(payload, context.player()));

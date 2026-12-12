@@ -183,12 +183,16 @@ public final class SelfTest {
             checkNear("max health is back to 20", value(alice, Attributes.MAX_HEALTH), 20.0);
             check("the seal's modifier is gone",
                     !alice.getAttribute(Attributes.MOVEMENT_SPEED).hasModifier(SealingEnforcer.modifierIdFor(id(Attributes.MOVEMENT_SPEED))));
+            alice.setHealth(20.0f);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.MOVEMENT_SPEED), SealEntry.ofRatio(0.5),
+                    id(Attributes.MAX_HEALTH), SealEntry.ofRatio(0.5),
                     id(Attributes.LUCK), SealEntry.ofFloor(2.0))).withActive(true));
         });
         then(3, "ratio and old floor seals", () -> {
             checkNear("a 50% seal halves movement speed", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("a 50% health seal halves max health", value(alice, Attributes.MAX_HEALTH), 10.0);
+            check("a 50% health seal brings health down to the new max", alice.getHealth() <= 10.0f + 1.0E-4f);
             checkNear("an old floor seal lifts luck from 0 to 2", value(alice, Attributes.LUCK), 2.0);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY);
         });
