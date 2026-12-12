@@ -237,7 +237,31 @@ public final class SelfTest {
         });
         then(3, "charm in the off hand", () -> {
             checkNear("a charm in the off hand seals too", value(alice, Attributes.MOVEMENT_SPEED), 0.07);
+            ItemStack second = new ItemStack(CharmOfSealing.charm.get());
+            CharmOfSealingItem.setProfile(second, SealProfile.EMPTY.withSeals(Map.of(
+                    id(Attributes.MOVEMENT_SPEED), SealEntry.ofRatio(0.5),
+                    id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(12.0))).withActive(true));
+            alice.getInventory().setItem(1, second);
+        });
+        then(3, "two charms combine", () -> {
+            checkNear("with two charms on, the stricter speed limit wins (50% of 0.1 under 0.07)", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("with two charms on, the second charm's health seal applies too", value(alice, Attributes.MAX_HEALTH), 12.0);
+            ItemStack second = alice.getInventory().getItem(1);
+            CharmOfSealingItem.setProfile(second, CharmOfSealingItem.profile(second).withActive(false));
+        });
+        then(3, "second charm off", () -> {
+            checkNear("turning the second charm off leaves the first charm's speed seal", value(alice, Attributes.MOVEMENT_SPEED), 0.07);
+            checkNear("turning the second charm off lifts its health seal", value(alice, Attributes.MAX_HEALTH), 20.0);
+            ItemStack second = alice.getInventory().getItem(1);
+            CharmOfSealingItem.setProfile(second, CharmOfSealingItem.profile(second).withActive(true));
+            CharmOfSealingItem.setProfile(charm, CharmOfSealingItem.profile(charm).withActive(false));
+        });
+        then(3, "first charm off", () -> {
+            checkNear("with only the second charm on, its speed seal applies", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+            checkNear("with only the second charm on, its health seal applies", value(alice, Attributes.MAX_HEALTH), 12.0);
+            alice.getInventory().setItem(1, ItemStack.EMPTY);
             alice.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+            alice.setHealth(20.0f);
         });
         then(3, "no charm", () -> {
             checkNear("dropping the charm lifts its seals", value(alice, Attributes.MOVEMENT_SPEED), 0.1);

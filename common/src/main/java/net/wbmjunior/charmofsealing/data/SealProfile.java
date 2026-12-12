@@ -8,6 +8,7 @@ import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 
 import java.util.HashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 
@@ -54,6 +55,20 @@ public record SealProfile(Map<Identifier, SealEntry> seals, boolean active) {
             if (!entry.isEmpty()) copy.put(id, entry);
         });
         return new SealProfile(copy, active);
+    }
+
+    /**
+     * Several switched-on charms as one: every stat any of them seals, at the strictest limit among
+     * them. Switched on when the list isn't empty.
+     */
+    public static SealProfile combine(List<SealProfile> profiles) {
+        if (profiles.isEmpty()) return EMPTY;
+        if (profiles.size() == 1) return profiles.get(0).withActive(true);
+        Map<Identifier, SealEntry> merged = new HashMap<>();
+        for (SealProfile profile : profiles) {
+            profile.seals().forEach((id, entry) -> merged.merge(id, entry, SealEntry::strictest));
+        }
+        return new SealProfile(merged, true);
     }
 
     public boolean hasSeals() {

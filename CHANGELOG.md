@@ -9,6 +9,7 @@
 ### Changed
 - The on/off button now says what it does, "Turn on" or "Turn off", and the charm's state ("On" or "Off") is shown beside it.
 - Turning the charm on saves any changes you haven't saved yet, so the seals you just set start working.
+- Every charm you carry that's switched on now counts. Before, only the first one did. When two charms seal the same stat, the lower limit wins.
 
 ## 3.0.0
 
