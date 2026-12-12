@@ -10,7 +10,22 @@ dependencies {
 }
 
 
+// A real-client test of the charm's screen (Fabric has no client game test API for 1.21.1). It lives in its
+// own source set, so it never ships in the mod's jar. CI runs it with ./gradlew :fabric:runClientTest
+// under a virtual display.
+sourceSets {
+    clienttest {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
 loom {
+    mods {
+        charmofsealing_clienttest {
+            sourceSet sourceSets.clienttest
+        }
+    }
     def aw = project(':common').file("src/main/resources/${mod_id}.accesswidener")
     if (aw.exists()) {
         accessWidenerPath.set(aw)
@@ -27,6 +42,13 @@ loom {
             setConfigName('Fabric Server')
             ideConfigGenerated(true)
             runDir('runs/server')
+        }
+        clientTest {
+            client()
+            setConfigName('Fabric Client Test')
+            runDir('runs/clienttest')
+            source sourceSets.clienttest
+            vmArg('-Dcharmofsealing.clienttest=true')
         }
     }
 }

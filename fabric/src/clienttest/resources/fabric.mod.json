@@ -1,0 +1,11 @@
+{
+    "schemaVersion": 1,
+    "id": "charmofsealing_clienttest",
+    "version": "1",
+    "name": "Charm of Sealing client test",
+    "environment": "client",
+    "entrypoints": {
+        "client": ["net.wbmjunior.charmofsealing.clienttest.ClientScreenTest"]
+    },
+    "depends": {"charmofsealing": "*"}
+}
