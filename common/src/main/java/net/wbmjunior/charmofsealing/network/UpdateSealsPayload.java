@@ -58,7 +58,9 @@ public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry
                     seal.ratio().filter(Double::isFinite).map(r -> Math.max(SealEntry.MIN_RATIO, Math.min(SealEntry.MAX_RATIO, r))));
             if (!cleaned.isEmpty()) clean.put(id, cleaned);
         });
-        CharmOfSealingItem.setProfile(stack, before.withSeals(clean));
+        SealProfile after = before.withSeals(clean);
+        CharmOfSealingItem.setProfile(stack, after);
+        CharmOfSealing.sendCharmState(player, payload.hand(), after);
     }
 
     private static double clamp(double value, AttributeCatalog.Entry meta) {

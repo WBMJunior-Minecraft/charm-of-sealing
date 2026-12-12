@@ -6,6 +6,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.resources.Identifier;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.world.InteractionHand;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.inventory.MenuType;
@@ -17,6 +18,7 @@ import net.wbmjunior.charmofsealing.data.LegacyMigration;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.event.SealingEnforcer;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.network.CharmStatePayload;
 import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.platform.Platform;
 import net.wbmjunior.charmofsealing.selftest.SelfTest;
@@ -66,6 +68,11 @@ public final class CharmOfSealing {
     /** Sends the server's charm rules to a player, so their charm screen follows the config. */
     public static void sendRules(ServerPlayer player) {
         if (platform != null) platform.sendToPlayer(player, new SealRulesPayload(SealRules.server()));
+    }
+
+    /** Tells a player's client what the charm in this hand holds now, so an open charm screen keeps up. */
+    public static void sendCharmState(ServerPlayer player, InteractionHand hand, SealProfile profile) {
+        if (platform != null) platform.sendToPlayer(player, new CharmStatePayload(hand, profile));
     }
 
     public static void onServerStarted(MinecraftServer server) {

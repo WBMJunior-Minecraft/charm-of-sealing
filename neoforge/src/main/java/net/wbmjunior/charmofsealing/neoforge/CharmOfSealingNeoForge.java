@@ -16,6 +16,7 @@ import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
+import net.wbmjunior.charmofsealing.network.CharmStatePayload;
 import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
@@ -68,6 +69,7 @@ public final class CharmOfSealingNeoForge {
         });
         // Runs on the client thread and touches no client classes, so it can be registered on both sides.
         registrar.playToClient(SealRulesPayload.TYPE, SealRulesPayload.STREAM_CODEC, (payload, context) -> SealRulesPayload.handle(payload));
+        registrar.playToClient(CharmStatePayload.TYPE, CharmStatePayload.STREAM_CODEC, (payload, context) -> CharmStatePayload.handle(payload, context.player()));
         registrar.playToServer(ToggleCharmPayload.TYPE, ToggleCharmPayload.STREAM_CODEC, (payload, context) -> {
             if (context.player() instanceof ServerPlayer player) {
                 ToggleCharmPayload.handle(payload, player);
