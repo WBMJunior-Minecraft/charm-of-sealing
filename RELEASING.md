@@ -37,3 +37,19 @@ A tag like `v1.1.0-beta.1` is published as beta on Modrinth and as a pre-release
 
 Add `versions/<mc>.properties` and the version to the matrix in `build.yml`, then raise
 `expected_jars` in `release.yml` by 2.
+
+## The 1.21.1 branch
+
+This branch, `1.21.1`, builds Charm of Sealing for Minecraft 1.21.1 on Fabric and NeoForge.
+`main` builds 26.x. The two are too far apart to build from the same code, so changes made
+on `main` are brought here by hand or with `git cherry-pick`, and both keep the same
+`version=`.
+
+Release it after `main`'s release, with a tag that adds `+1.21.1`:
+
+```
+gh api repos/WBMJunior-Minecraft/charm-of-sealing/git/refs -f ref=refs/tags/v3.0.0+1.21.1 -f sha=<commit on 1.21.1>
+```
+
+Its 2 jars join the `v3.0.0` GitHub release and go to Modrinth as `3.0.0+1.21.1-fabric` and
+`3.0.0+1.21.1-neoforge`, listed for 1.21.1 only.
