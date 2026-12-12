@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.neoforge;
 
+import net.minecraft.client.Minecraft;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.fml.common.Mod;
@@ -11,6 +12,7 @@ import net.wbmjunior.charmofsealing.CharmOfSealing;
 public final class CharmOfSealingNeoForgeClient {
     public CharmOfSealingNeoForgeClient(IEventBus modBus) {
         NeoForgePlatform.clientSender = payload -> ClientPacketDistributor.sendToServer(payload);
+        CharmOfSealing.shiftDown = () -> Minecraft.getInstance().hasShiftDown();
         ScreenRegistration.register(modBus, ModRegistries.MENU);
     }
 }

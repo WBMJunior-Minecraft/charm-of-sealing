@@ -1,8 +1,58 @@
 # Charm of Sealing
 
-A configurable charm that seals your own attributes at limits you choose. Right-click the charm to open it, pick a stat, set a ceiling (or a floor), and activate. Seals live on the charm itself, so you can keep several presets and hand one to a friend. Composite seals cover whole capabilities (Swimming, Flight, Reach, Mining, Melee), including effects and abilities that a single attribute cap can't reach.
+A charm that holds your own stats back at limits you choose. Craft it, right-click it, pick what to seal (your speed, your reach, your mining speed, or whole abilities like swimming and flight), and switch it on. Seals live on the charm itself, so you can keep several charms set up different ways and hand one to a friend.
 
-Works on Fabric and NeoForge. On NeoForge it also works from a Curios charm slot, and with Apothic Attributes, when they're installed.
+Works on Fabric and NeoForge. On NeoForge it also works from a Curios charm slot, and with Apothic Attributes, when they're installed. Install it on the server and on every client.
+
+## Getting the charm
+
+Craft it on a crafting table: a nether star in the middle, with a netherite ingot above, below, left and right of it (the corners stay empty). It's also in the Tools & Utilities creative tab.
+
+## Using it
+
+Right-click the charm to open it. From top to bottom the screen shows:
+
+- the charm's name and its **Charm: On / Off** switch,
+- one line saying what the charm is doing right now,
+- **Presets**, which seal a whole ability in one click (click again to remove them),
+- **Seals on this charm**, the list of what it seals, with **+ Add a seal** to pick another stat by group or by search,
+- the selected seal: what the stat does, **Never higher than** (as an exact value or a percentage of normal), **Never lower than** if the server allows it, and a sentence saying what the seal does to you right now,
+- **Save**, **Undo** and **Done**.
+
+Hovering the charm in your inventory shows whether it's on and what it seals, like `Movement Speed: at most 0.1` or `Swimming: sealed`. Hold Shift to see the whole list when it's long.
+
+## What it can seal
+
+- **Any number stat the game or a mod gives players**: movement, sneaking, swimming and flying speed, jump strength, step height, gravity, size, reach, attack damage and speed, knockback, armor, health, absorption, mining speed, oxygen, fall damage, luck, and stats from other mods (Apothic Attributes, NeoForge and others). Each can get a ceiling, or a percentage of its normal value, so it follows your gear.
+- **On/off abilities** such as creative flight or elytra-style gliding from mods. These can be blocked.
+- **Five presets** that cover whole abilities, including potion effects a single stat can't reach:
+  - **Swimming**: swim efficiency, swim speed and movement speed, and blocks Dolphin's Grace and Conduit Power.
+  - **Flight**: creative and elytra flight from NeoForge, Apothic Attributes or Caelus, and turns off the flying ability itself.
+  - **Reach**: block and creature reach.
+  - **Mining**: break speed, underwater mining speed and mining bonuses, and blocks Haste.
+  - **Melee**: attack damage and speed, crit chance and damage and life steal, and blocks Strength.
+
+## Config
+
+The first time the game starts it writes `config/charmofsealing.json` with every setting and its default:
+
+```json
+{
+  "charmWorksFrom": "anywhere",
+  "allowFloors": false,
+  "unsealableStats": [],
+  "client": {
+    "showStatIds": false
+  }
+}
+```
+
+- `charmWorksFrom`: where a switched-on charm works. `"anywhere"` (the default) means anywhere in the inventory, the off hand or a Curios slot. `"charm_slot"` means only the Curios charm slot, or only the off hand when Curios isn't installed.
+- `allowFloors`: whether players may also set **Never lower than** limits. Off by default. Floors already saved on a charm keep working until the seal is removed.
+- `unsealableStats`: stat ids nobody may seal, like `["minecraft:max_health", "minecraft:scale"]`. A missing namespace means `minecraft:`. They're hidden from the charm's screen, dropped when a charm is saved, and existing seals on them stop applying.
+- `client.showStatIds`: show ids like `minecraft:movement_speed` next to stat names in the charm's screen. This one only changes the screen on the machine that reads it.
+
+The server enforces its settings and sends them to players, so the screen shows the same rules. Operators (permission level 3) can run `/charmofsealing reload` to reread the file without a restart. A value it doesn't understand is reported and reset to its default; if the file isn't valid JSON it's left untouched and the previous settings stay in use.
 
 ## About this source
 
@@ -10,7 +60,7 @@ Version 3.0.0 is a port of 2.0.3 (NeoForge 1.21.1) to Minecraft 26.x, built for 
 
 The first commit in this repository is 2.0.3 as recovered by decompiling the released jar, kept for history.
 
-Every build starts a test server on both loaders that runs an in-game self-test: it caps attributes with a charm, turns the charm on and off, checks composite seals, saves and loads the charm data, moves 2.0.3 player data onto the charm, and checks the Curios charm slot where Curios exists. The build fails if any check fails.
+Every build starts a test server on both loaders that runs an in-game self-test: it caps attributes with a charm, turns the charm on and off, checks composite seals, saves and loads the charm data, moves 2.0.3 player data onto the charm, checks the charm's tooltip and the config settings, and checks the Curios charm slot where Curios exists. The build fails if any check fails.
 
 ## Supported versions
 

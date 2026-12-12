@@ -33,6 +33,7 @@ jobs:
                 net/wbmjunior/charmofsealing/item/CharmOfSealingItem.class \
                 net/wbmjunior/charmofsealing/client/screen/SealingScreen.class \
                 net/wbmjunior/charmofsealing/selftest/SelfTest.class \
+                net/wbmjunior/charmofsealing/config/CharmConfig.class \
                 assets/charmofsealing/items/charm_of_sealing.json \
                 assets/charmofsealing/lang/en_us.json \
                 assets/charmofsealing/textures/item/charm_of_sealing.png \
@@ -105,3 +106,33 @@ jobs:
             fabric/build/libs/*[0-9].jar
             neoforge/build/libs/*[0-9].jar
             *-server.log
+
+  screen-test:
+    # Opens the charm's screen in a real Fabric 26.4 client under a virtual display and clicks through it.
+    name: Screen test (Fabric 26.4)
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libgl1-mesa-dri
+      - name: Run the screen test
+        run: |
+          set -o pipefail
+          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :fabric:runClientGameTest -Pmc=26.4 --stacktrace --console=plain 2>&1 | tee screen-test.log
+      - name: Show what the test clicked
+        if: always()
+        run: grep "CHARM CLIENTTEST" screen-test.log || tail -n 200 screen-test.log
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: screen-test
+          path: |
+            screen-test.log
+            fabric/build/run/**/screenshots/**
+            fabric/run/**/screenshots/**
+            fabric/runs/**/screenshots/**

@@ -1,9 +1,6 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
-import net.minecraft.client.Minecraft;
-import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
-import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
 import net.minecraft.client.input.KeyEvent;
@@ -11,153 +8,152 @@ import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.wbmjunior.charmofsealing.client.compat.CompatWidget;
 import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
-import net.wbmjunior.charmofsealing.data.SealEntry;
-import net.wbmjunior.charmofsealing.seal.CapabilitySeal;
 import org.jspecify.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
 
 /**
- * The scrolling list of attributes (or presets) in the middle of the screen. Rows are 14 pixels high;
- * group headers can't be selected. A scrollbar on the right can be clicked and dragged.
+ * A scrolling list of stats, 14 pixels a row, with optional group headers that can't be selected. The
+ * screen draws each row and decides what a click or Enter does; the list handles scrolling, the
+ * scrollbar, the mouse and the arrow keys. Used twice: for the seals on the charm and for the stat picker.
  */
 final class AttributeList extends CompatWidget {
     static final int ITEM_H = 14;
-    private static final int BAR_W = 6;
-    private static final int BAR_GUTTER = 10;
-    private static final int HIT_SLACK = 3;
+    private static final int BAR_W = 4;
+    private static final int BAR_GUTTER = 7;
     private static final int KEY_ENTER = 257;
     private static final int KEY_KP_ENTER = 335;
     private static final int KEY_DOWN = 264;
     private static final int KEY_UP = 265;
+    private static final int KEY_PAGE_UP = 266;
+    private static final int KEY_PAGE_DOWN = 267;
+    private static final int KEY_HOME = 268;
+    private static final int KEY_END = 269;
 
-    private final SealingScreen screen;
-    private final Font font;
-    private final List<Item> items = new ArrayList<>();
+    /** What the screen does for the list. */
+    interface Owner {
+        void drawLine(GuiGraphicsExtractor g, AttributeList list, Line line, int left, int top, int right,
+                      boolean hovered, boolean selected, int mouseX, int mouseY);
+
+        /** The selection moved, by click or arrow key. */
+        void onSelect(AttributeList list, Line line);
+
+        /** A row was clicked, or Enter was pressed on it. */
+        void onActivate(AttributeList list, Line line);
+    }
+
+    /** One row: a stat, or a group header. */
+    record Line(SealingScreen.@Nullable Row row, @Nullable Component header) {
+        static Line of(SealingScreen.Row row) {
+            return new Line(row, null);
+        }
+
+        static Line header(Component text) {
+            return new Line(null, text);
+        }
+    }
+
+    private final Owner owner;
+    private final List<Line> lines = new ArrayList<>();
     private double scroll;
-    @Nullable
-    private Item selectedItem;
+    private int selectedIndex = -1;
     private boolean draggingBar;
 
-    AttributeList(SealingScreen screen, Font font, int x, int y, int width, int height) {
-        super(x, y, width, height, Component.empty());
-        this.screen = screen;
-        this.font = font;
+    AttributeList(Owner owner, int x, int y, int width, int height, Component narration) {
+        super(x, y, width, height, narration);
+        this.owner = owner;
     }
 
-    void rebuild(List<Line> lines, SealingScreen.@Nullable Row selectedRow, ScrollMode mode) {
-        double keep = scroll;
-        items.clear();
-        selectedItem = null;
-        Item reselect = null;
+    /** Replaces the rows, keeping the row for this stat selected if it's still there. */
+    void setLines(List<Line> newLines, SealingScreen.@Nullable Row keep, boolean toTop) {
+        double before = scroll;
+        lines.clear();
+        lines.addAll(newLines);
+        selectedIndex = -1;
+        if (keep != null) {
+            for (int i = 0; i < lines.size(); i++) {
+                if (lines.get(i).row() == keep) selectedIndex = i;
+            }
+        }
+        setScrollAmount(toTop ? 0 : before);
+        if (selectedIndex >= 0) ensureVisible(selectedIndex);
+    }
+
+    boolean isEmpty() {
         for (Line line : lines) {
-            Item item = new Item(line, items.size());
-            items.add(item);
-            if (line.row() != null && line.row() == selectedRow) reselect = item;
+            if (line.row() != null) return false;
         }
-        selectedItem = reselect;
-        switch (mode) {
-            case TOP -> setScrollAmount(0);
-            case CENTER_SELECTED -> {
-                if (reselect != null) centerOn(reselect);
-                else setScrollAmount(0);
-            }
-            case KEEP -> {
-                setScrollAmount(keep);
-                if (reselect != null) ensureVisible(reselect);
-            }
-        }
+        return true;
     }
 
     @Nullable
-    Item firstSelectable() {
-        for (Item item : items) {
-            if (item.header == null) return item;
+    Line selected() {
+        return selectedIndex >= 0 && selectedIndex < lines.size() ? lines.get(selectedIndex) : null;
+    }
+
+    @Nullable
+    Line firstRow() {
+        for (Line line : lines) {
+            if (line.row() != null) return line;
         }
         return null;
     }
 
-    @Nullable
-    Item getSelected() {
-        return selectedItem;
-    }
-
-    void setSelected(@Nullable Item item) {
-        selectedItem = item;
-        if (item != null) {
-            ensureVisible(item);
-            if (item.row != null) screen.onRowSelected(item.row);
-        }
+    /** Selects this line without telling the screen. */
+    void select(@Nullable Line line) {
+        selectedIndex = line == null ? -1 : lines.indexOf(line);
+        if (selectedIndex >= 0) ensureVisible(selectedIndex);
     }
 
     // ---- scrolling
 
-    double getScrollAmount() {
-        return scroll;
+    private int visibleHeight() {
+        return height - 2;
     }
 
     int getMaxScroll() {
-        return Math.max(0, items.size() * ITEM_H - (height - 4));
+        return Math.max(0, lines.size() * ITEM_H - visibleHeight());
     }
 
     void setScrollAmount(double value) {
         scroll = Clamp.of(value, 0, getMaxScroll());
     }
 
-    void scrollBy(int pixels) {
-        setScrollAmount(scroll + pixels);
-    }
-
-    private void centerOn(Item item) {
-        setScrollAmount(item.index * ITEM_H + ITEM_H / 2.0 - (height - 4) / 2.0);
-    }
-
-    private void ensureVisible(Item item) {
-        int top = item.index * ITEM_H;
-        int visible = height - 4;
+    private void ensureVisible(int index) {
+        int top = index * ITEM_H;
         if (top < scroll) setScrollAmount(top);
-        else if (top + ITEM_H > scroll + visible) setScrollAmount(top + ITEM_H - visible);
+        else if (top + ITEM_H > scroll + visibleHeight()) setScrollAmount(top + ITEM_H - visibleHeight());
     }
 
-    private int rowTop(Item item) {
-        return getY() + 2 + item.index * ITEM_H - (int) scroll;
-    }
-
-    private int rowLeft() {
-        return getX() + 2;
+    private int rowTop(int index) {
+        return getY() + 1 + index * ITEM_H - (int) scroll;
     }
 
     private int paintRight() {
-        return rowLeft() + width - 4 - BAR_GUTTER;
+        return getX() + width - (getMaxScroll() > 0 ? BAR_GUTTER : 0);
     }
 
     private int barX() {
-        return getX() + width - 8;
+        return getX() + width - BAR_W - 1;
     }
 
     private int thumbHeight() {
-        int content = items.size() * ITEM_H + 4;
-        return Clamp.of((int) ((float) height * height / content), 32, height - 8);
+        int content = lines.size() * ITEM_H;
+        return Clamp.of((int) ((float) height * height / Math.max(1, content)), 16, height - 2);
     }
 
     private int thumbTop() {
         int max = getMaxScroll();
         if (max <= 0) return getY();
-        return (int) scroll * (height - thumbHeight()) / max + getY();
+        return (int) (scroll * (height - thumbHeight()) / max) + getY();
     }
 
-    private boolean inBarZone(double mouseX) {
-        int bar = barX();
-        return mouseX >= bar - HIT_SLACK && mouseX < bar + BAR_W + HIT_SLACK;
-    }
-
-    @Nullable
-    private Item itemAt(double mouseX, double mouseY) {
-        if (mouseX < rowLeft() || mouseX >= paintRight()) return null;
-        if (mouseY < getY() + 2 || mouseY >= getY() + height - 2) return null;
-        int index = (int) Math.floor((mouseY - getY() - 2 + scroll) / ITEM_H);
-        return index >= 0 && index < items.size() ? items.get(index) : null;
+    private int indexAt(double mouseX, double mouseY) {
+        if (mouseX < getX() || mouseX >= paintRight()) return -1;
+        if (mouseY < getY() + 1 || mouseY >= getY() + height - 1) return -1;
+        int index = (int) Math.floor((mouseY - getY() - 1 + scroll) / ITEM_H);
+        return index >= 0 && index < lines.size() ? index : -1;
     }
 
     // ---- input
@@ -165,8 +161,8 @@ final class AttributeList extends CompatWidget {
     @Override
     public boolean mouseClicked(MouseButtonEvent event, boolean doubleClick) {
         if (!active || !GuiCompat.isVisible(this) || !isMouseOver(event.x(), event.y())) return false;
-        if (event.button() != 0) return false;
-        if (getMaxScroll() > 0 && inBarZone(event.x())) {
+        if (!GuiCompat.isLeftClick(event)) return false;
+        if (getMaxScroll() > 0 && event.x() >= barX() - 2) {
             int thumbH = thumbHeight();
             int top = thumbTop();
             if (event.y() < top || event.y() >= top + thumbH) {
@@ -176,19 +172,17 @@ final class AttributeList extends CompatWidget {
             draggingBar = true;
             return true;
         }
-        Item item = itemAt(event.x(), event.y());
-        if (item == null || item.header != null) return true;
-        if (item.preset != null) {
-            screen.applyPreset(item.preset);
-        } else {
-            setSelected(item);
-        }
+        int index = indexAt(event.x(), event.y());
+        if (index < 0 || lines.get(index).row() == null) return true;
+        selectedIndex = index;
+        owner.onSelect(this, lines.get(index));
+        owner.onActivate(this, lines.get(index));
         return true;
     }
 
     @Override
     public boolean mouseDragged(MouseButtonEvent event, double dx, double dy) {
-        if (!draggingBar || event.button() != 0) return false;
+        if (!draggingBar || !GuiCompat.isLeftClick(event)) return false;
         int max = getMaxScroll();
         if (max <= 0) return true;
         double travel = Math.max(1, height - thumbHeight());
@@ -204,37 +198,58 @@ final class AttributeList extends CompatWidget {
 
     @Override
     public boolean mouseScrolled(double mouseX, double mouseY, double scrollX, double scrollY) {
-        setScrollAmount(scroll - scrollY * ITEM_H * 3.0);
+        if (!GuiCompat.isVisible(this)) return false;
+        setScrollAmount(scroll - scrollY * ITEM_H * 2.0);
         return true;
     }
 
     @Override
     public boolean keyPressed(KeyEvent event) {
         int key = event.key();
-        if (key == KEY_DOWN || key == KEY_UP) {
-            Item next = step(key == KEY_DOWN ? 1 : -1);
-            if (next != null) setSelected(next);
+        int page = Math.max(1, visibleHeight() / ITEM_H - 1);
+        int target = switch (key) {
+            case KEY_DOWN -> step(selectedIndex, 1, 1);
+            case KEY_UP -> step(selectedIndex, -1, 1);
+            case KEY_PAGE_DOWN -> step(selectedIndex, 1, page);
+            case KEY_PAGE_UP -> step(selectedIndex, -1, page);
+            case KEY_HOME -> step(-1, 1, 1);
+            case KEY_END -> step(lines.size(), -1, 1);
+            default -> -2;
+        };
+        if (target != -2) {
+            if (target >= 0 && target != selectedIndex) {
+                selectedIndex = target;
+                ensureVisible(target);
+                owner.onSelect(this, lines.get(target));
+            }
             return true;
         }
-        if ((key == KEY_ENTER || key == KEY_KP_ENTER) && selectedItem != null && selectedItem.preset != null) {
-            screen.applyPreset(selectedItem.preset);
+        if ((key == KEY_ENTER || key == KEY_KP_ENTER) && selected() != null) {
+            owner.onActivate(this, selected());
             return true;
         }
         return false;
     }
 
-    @Nullable
-    private Item step(int direction) {
-        int from = selectedItem == null ? (direction > 0 ? -1 : items.size()) : selectedItem.index;
-        for (int i = from + direction; i >= 0 && i < items.size(); i += direction) {
-            if (items.get(i).header == null) return items.get(i);
+    /** The row {@code count} selectable rows away from {@code from} in this direction, stopping at the ends. */
+    private int step(int from, int direction, int count) {
+        int found = -1;
+        int i = from;
+        while (count > 0) {
+            i += direction;
+            if (i < 0 || i >= lines.size()) break;
+            if (lines.get(i).row() != null) {
+                found = i;
+                count--;
+            }
         }
-        return null;
+        return found;
     }
 
     @Override
     protected void updateWidgetNarration(NarrationElementOutput output) {
-        if (selectedItem != null) output.add(NarratedElementType.TITLE, selectedItem.narration());
+        Line line = selected();
+        if (line != null && line.row() != null) output.add(NarratedElementType.TITLE, line.row().entry.displayName());
     }
 
     // ---- drawing
@@ -243,130 +258,24 @@ final class AttributeList extends CompatWidget {
     protected void draw(GuiGraphicsExtractor g, int mouseX, int mouseY) {
         int x = getX();
         int y = getY();
-        boolean mouseInside = mouseX >= x && mouseX < x + width && mouseY >= y && mouseY < y + height;
-        g.enableScissor(x, y + 2, x + width, y + height - 2);
+        int right = paintRight();
+        boolean mouseInside = mouseX >= x && mouseX < right && mouseY >= y && mouseY < y + height;
+        g.enableScissor(x, y + 1, x + width, y + height - 1);
         int first = Math.max(0, (int) (scroll / ITEM_H));
-        int last = Math.min(items.size() - 1, (int) ((scroll + height) / ITEM_H));
+        int last = Math.min(lines.size() - 1, (int) ((scroll + height) / ITEM_H));
         for (int i = first; i <= last; i++) {
-            Item item = items.get(i);
-            int top = rowTop(item);
-            boolean hovering = mouseInside && mouseY >= top && mouseY < top + ITEM_H && mouseX >= rowLeft();
-            item.draw(g, top, rowLeft(), mouseX, mouseY, hovering);
+            int top = rowTop(i);
+            boolean hovered = mouseInside && mouseY >= top && mouseY < top + ITEM_H;
+            owner.drawLine(g, this, lines.get(i), x, top, right, hovered, i == selectedIndex, mouseX, mouseY);
         }
         g.disableScissor();
         if (getMaxScroll() > 0) {
             int bar = barX();
             int thumbH = thumbHeight();
             int thumb = thumbTop();
-            g.fill(bar, y, bar + BAR_W, y + height, 0xFF000000);
-            g.fill(bar, thumb, bar + BAR_W, thumb + thumbH, 0xFF808080);
-            g.fill(bar, thumb, bar + BAR_W - 1, thumb + thumbH - 1, 0xFFC0C0C0);
+            g.fill(bar, y, bar + BAR_W, y + height, 0xFF111111);
+            g.fill(bar, thumb, bar + BAR_W, thumb + thumbH, 0xFF6A6A6A);
         }
-    }
-
-    private void tooltip(GuiGraphicsExtractor g, Component text, int mouseX, int mouseY) {
-        g.setTooltipForNextFrame(font, Tooltip.splitTooltip(Minecraft.getInstance(), text), mouseX, mouseY);
-    }
-
-    final class Item {
-        final SealingScreen.@Nullable Row row;
-        @Nullable
-        final CapabilitySeal preset;
-        @Nullable
-        final String header;
-        final int index;
-
-        Item(Line line, int index) {
-            this.row = line.row();
-            this.preset = line.preset();
-            this.header = line.header();
-            this.index = index;
-        }
-
-        Component narration() {
-            if (header != null) return Component.literal(header);
-            return preset != null ? preset.label() : row.entry.displayName();
-        }
-
-        void draw(GuiGraphicsExtractor g, int top, int left, int mouseX, int mouseY, boolean hovering) {
-            int rowH = ITEM_H;
-            int right = paintRight();
-            int paintW = right - left;
-            boolean hover = hovering && mouseX < right;
-            int textY = top + 3;
-            if (header != null) {
-                g.fill(left, top, right, top + rowH, 0x18FFFFFF);
-                g.text(font, header, left + 4, textY, SealingScreen.COL_BRASS, false);
-                return;
-            }
-            if (hover) g.fill(left, top, right, top + rowH, 0x22FFFFFF);
-            if (preset != null) {
-                if (selectedItem == this) g.outline(left, top, paintW, rowH, SealingScreen.COL_BRASS);
-                g.text(font, preset.label(), left + 6, textY, SealingScreen.COL_BRASS, false);
-                String desc = font.plainSubstrByWidth(preset.description().getString(), paintW - 90);
-                g.text(font, desc, right - 2 - font.width(desc), textY, SealingScreen.COL_MUTED, false);
-                return;
-            }
-            if (index % 2 == 1) g.fill(left, top, right, top + rowH, 0x10FFFFFF);
-            if (screen.selected == row) {
-                g.fill(left, top, right, top + rowH, 0x33E8C27A);
-                g.outline(left, top, paintW, rowH, SealingScreen.COL_BRASS);
-            }
-            g.fill(left + 1, top + 2, left + 3, top + rowH - 2, SealingScreen.tickColour(row.entry.category()));
-            int limitRight = right - 2;
-            int nowRight = limitRight - SealingScreen.LIMIT_W - 6;
-            int nameRight = nowRight - SealingScreen.NOW_W - 6;
-            int nameLeft = left + 5;
-            String name = font.plainSubstrByWidth(row.name, Math.max(20, nameRight - nameLeft));
-            boolean truncated = name.length() < row.name.length();
-            g.text(font, name, nameLeft, textY, SealingScreen.COL_TEXT, false);
-            int nsLeft = nameLeft + font.width(name) + 4;
-            int nsRoom = nameRight - nsLeft;
-            boolean nsShown = nsRoom >= 12;
-            if (nsShown) {
-                g.text(font, font.plainSubstrByWidth("·" + row.entry.id().getNamespace(), nsRoom), nsLeft, textY, SealingScreen.COL_MUTED, false);
-            }
-            SealEntry seal = screen.sealOf(row);
-            boolean sealed = !seal.isEmpty();
-            double normal = screen.unsealed(row);
-            boolean binding = sealed && SealingScreen.isBinding(seal, normal);
-            String now = font.plainSubstrByWidth(row.entry.formatted(normal).getString(), SealingScreen.NOW_W);
-            g.text(font, now, nowRight - font.width(now), textY,
-                    !sealed ? SealingScreen.COL_VALUE : (binding ? SealingScreen.COL_BRASS : SealingScreen.COL_DIM), false);
-            if (sealed) {
-                boolean pending = screen.isPending(row);
-                String cell = font.plainSubstrByWidth(screen.limitCell(row, seal), SealingScreen.LIMIT_W);
-                int colour = pending ? SealingScreen.COL_PENDING
-                        : (seal.ceiling().isEmpty() && seal.ratio().isEmpty() ? SealingScreen.COL_MUTED : SealingScreen.COL_BRASS);
-                g.text(font, cell, limitRight - font.width(cell), textY, colour, false);
-                if (hover && mouseX >= limitRight - SealingScreen.LIMIT_W && mouseX <= limitRight) {
-                    tooltip(g, screen.limitTooltip(row, seal, normal, pending), mouseX, mouseY);
-                }
-            }
-            if (hover && (truncated || !nsShown) && mouseX >= nameLeft && mouseX < nameRight) {
-                tooltip(g, Component.literal(row.name).append("\n")
-                        .append(Component.literal(row.entry.id().toString()).withStyle(s -> s.withColor(SealingScreen.COL_DIM))), mouseX, mouseY);
-            }
-        }
-    }
-
-    record Line(SealingScreen.@Nullable Row row, @Nullable CapabilitySeal preset, @Nullable String header) {
-        static Line row(SealingScreen.Row row) {
-            return new Line(row, null, null);
-        }
-
-        static Line preset(CapabilitySeal preset) {
-            return new Line(null, preset, null);
-        }
-
-        static Line header(String text) {
-            return new Line(null, null, text);
-        }
-    }
-
-    enum ScrollMode {
-        TOP,
-        CENTER_SELECTED,
-        KEEP
+        if (isFocused()) g.outline(x, y, width, height, SealingScreen.COL_DIM);
     }
 }

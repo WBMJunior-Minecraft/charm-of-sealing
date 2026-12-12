@@ -11,6 +11,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
@@ -27,8 +28,9 @@ import java.util.concurrent.ConcurrentHashMap;
 
 /**
  * Applies the seals of a player's active charm every server tick. Each sealed attribute gets one
- * transient modifier that pulls its value down to the ceiling (or up to an old floor); the modifier is
- * recomputed each tick from the value without it, so the seal follows gear and effects.
+ * transient modifier that pulls its value down to the ceiling (or up to a floor); the modifier is
+ * recomputed each tick from the value without it, so the seal follows gear and effects. Stats the config
+ * lists as unsealable are skipped, so their seals stop working as soon as they're added to the list.
  */
 public final class SealingEnforcer {
     private static final Map<UUID, Map<Identifier, Double>> APPLIED = new ConcurrentHashMap<>();
@@ -45,8 +47,10 @@ public final class SealingEnforcer {
             return;
         }
         SealProfile profile = CharmOfSealingItem.profile(charm.get());
+        SealRules rules = SealRules.server();
         Set<Identifier> wanted = new HashSet<>();
         profile.seals().forEach((attributeId, entry) -> {
+            if (!rules.canSeal(attributeId)) return;
             Holder<Attribute> holder = BuiltInRegistries.ATTRIBUTE.get(attributeId).orElse(null);
             if (holder == null) return;
             AttributeInstance instance = player.getAttribute(holder);
@@ -59,7 +63,7 @@ public final class SealingEnforcer {
             removeModifier(player, id);
             return true;
         });
-        SealDefinitions.activeFor(profile).forEach(seal -> {
+        SealDefinitions.activeFor(profile, rules).forEach(seal -> {
             seal.effects().forEach(effectId -> BuiltInRegistries.MOB_EFFECT.get(effectId).ifPresent(effect -> {
                 if (player.hasEffect(effect)) player.removeEffect(effect);
             }));
@@ -79,7 +83,7 @@ public final class SealingEnforcer {
         if (charm.isEmpty()) return true;
         Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
         if (id == null) return true;
-        return SealDefinitions.activeFor(CharmOfSealingItem.profile(charm.get())).stream()
+        return SealDefinitions.activeFor(CharmOfSealingItem.profile(charm.get()), SealRules.server()).stream()
                 .noneMatch(seal -> seal.effects().contains(id));
     }
 

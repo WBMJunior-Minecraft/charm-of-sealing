@@ -2,12 +2,14 @@ package net.wbmjunior.charmofsealing.seal;
 
 import net.minecraft.network.chat.Component;
 
+/** Friendly groups for stats, in the order the charm's screen lists them. */
 public enum SealCategory {
-    SURVIVABILITY("survivability"),
-    OFFENSE("offense"),
     MOVEMENT("movement"),
+    COMBAT("combat"),
+    HEALTH("health"),
+    MINING("mining"),
+    ABILITIES("abilities"),
     MAGIC("magic"),
-    UTILITY("utility"),
     OTHER("other");
 
     private final String key;

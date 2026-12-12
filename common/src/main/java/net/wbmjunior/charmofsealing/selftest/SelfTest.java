@@ -37,6 +37,9 @@ import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.crafting.Recipe;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
+import net.wbmjunior.charmofsealing.command.CharmCommand;
+import net.wbmjunior.charmofsealing.config.CharmConfig;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.LegacyMigration;
 import net.wbmjunior.charmofsealing.data.PlayerSealingData;
 import net.wbmjunior.charmofsealing.data.SealEntry;
@@ -46,13 +49,17 @@ import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
+import net.wbmjunior.charmofsealing.seal.AttributeCatalog;
+import net.wbmjunior.charmofsealing.seal.SealText;
 
 import java.nio.charset.StandardCharsets;
+import java.nio.file.Files;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.UUID;
 import java.util.function.Consumer;
 
@@ -99,6 +106,8 @@ public final class SelfTest {
     public static void onServerStarted(MinecraftServer server) {
         if (!enabled()) return;
         CharmOfSealing.LOG.info("CHARM SELFTEST starting on {}", CharmOfSealing.platform.loaderName());
+        // The checks expect the default settings, whatever the server's config file says.
+        CharmConfig.setForTest(new CharmConfig());
         running = new SelfTest(server);
         running.plan();
         running.nextAt = 20;
@@ -213,9 +222,7 @@ public final class SelfTest {
                 check("the menu stays open while the charm is held", menu.stillValid(alice));
             }
             alice.closeContainer();
-            List<Component> lines = new ArrayList<>();
-            charm.getItem().appendHoverText(charm, Item.TooltipContext.EMPTY, TooltipDisplay.DEFAULT, lines::add, TooltipFlag.NORMAL);
-            check("the tooltip shows the state and the seal count", lines.size() == 3);
+            tooltipChecks();
         });
         then(0, "offhand", () -> {
             alice.getInventory().setItem(0, ItemStack.EMPTY);
@@ -233,6 +240,13 @@ public final class SelfTest {
             curiosSetup();
         });
         then(3, "curios", this::curiosCheck);
+        then(0, "config file", this::configFile);
+        then(0, "config: unsealable stats", this::unsealableSetup);
+        then(3, "config: unsealable stats apply", this::unsealableCheck);
+        then(0, "config: floors", this::floorChecks);
+        then(0, "config: charm slot only", this::charmSlotSetup);
+        then(3, "config: charm slot only, charm in the inventory", this::charmSlotInventoryCheck);
+        then(3, "config: charm slot only, charm equipped", this::charmSlotEquippedCheck);
         then(0, "old data", this::legacyJoin);
         then(3, "old data moved", this::legacyCheck);
     }
@@ -310,6 +324,132 @@ public final class SelfTest {
         check("saving drops a value that isn't a number", saved.entry(id(Attributes.LUCK)).isEmpty());
         check("saving drops empty seals", !saved.seals().containsKey(id(Attributes.ARMOR)));
         check("saving keeps the charm switched on", saved.active());
+    }
+
+    private void tooltipChecks() {
+        List<Component> lines = tooltip(charm);
+        String text = String.join("\n", lines.stream().map(Component::getString).toList());
+        check("the tooltip says whether the charm is on", !lines.isEmpty()
+                && lines.get(0).getString().equals(Component.translatable("charmofsealing.tooltip.on").getString()));
+        check("the tooltip lists each seal with its limit in plain words",
+                text.contains(SealText.line(id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(1024.0)).getString()));
+        ItemStack many = new ItemStack(CharmOfSealing.charm.get());
+        Map<Identifier, SealEntry> seals = new HashMap<>();
+        for (Holder<Attribute> a : List.of(Attributes.ARMOR, Attributes.LUCK, Attributes.MAX_HEALTH, Attributes.ATTACK_SPEED,
+                Attributes.STEP_HEIGHT, Attributes.GRAVITY, Attributes.SCALE)) {
+            seals.put(id(a), SealEntry.ofCeiling(1.0));
+        }
+        CharmOfSealingItem.setProfile(many, SealProfile.EMPTY.withSeals(seals));
+        List<Component> long_ = tooltip(many);
+        int total = CharmOfSealingItem.sealLines(CharmOfSealingItem.profile(many)).size();
+        String shift = Component.translatable("charmofsealing.tooltip.shift", total).getString();
+        check("a long tooltip is cut short with a line to hold Shift",
+                long_.stream().anyMatch(c -> c.getString().equals(shift)) && long_.size() == 1 + CharmOfSealingItem.TOOLTIP_LINES + 2);
+        check("the tooltip says when the charm is off", long_.get(0).getString().equals(Component.translatable("charmofsealing.tooltip.off").getString()));
+    }
+
+    private static List<Component> tooltip(ItemStack stack) {
+        List<Component> lines = new ArrayList<>();
+        stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, TooltipDisplay.DEFAULT, lines::add, TooltipFlag.NORMAL);
+        return lines;
+    }
+
+    private void configFile() {
+        check("the config file is written", CharmConfig.file() != null && Files.exists(CharmConfig.file()));
+        try {
+            String text = Files.readString(CharmConfig.file());
+            check("the config file lists every setting", text.contains("charmWorksFrom") && text.contains("allowFloors")
+                    && text.contains("unsealableStats") && text.contains("showStatIds"));
+        } catch (java.io.IOException e) {
+            check("the config file can be read: " + e, false);
+        }
+        int before = CharmCommand.reloads;
+        server.getCommands().performPrefixedCommand(server.createCommandSourceStack(), CharmOfSealing.MOD_ID + " reload");
+        check("/charmofsealing reload rereads the config", CharmCommand.reloads == before + 1);
+        CharmConfig.setForTest(new CharmConfig());
+        CharmConfig defaults = new CharmConfig();
+        check("by default charms work from anywhere", !defaults.rules().charmSlotOnly());
+        check("by default players can't set floors", !defaults.rules().allowFloors());
+        SealRules rules = new SealRules(true, true, Set.of(id(Attributes.MAX_HEALTH)));
+        ByteBuf buf = Unpooled.buffer();
+        SealRules.STREAM_CODEC.encode(buf, rules);
+        check("the server's rules survive the network", rules.equals(SealRules.STREAM_CODEC.decode(buf)));
+        buf.release();
+    }
+
+    private void unsealableSetup() {
+        CharmConfig config = new CharmConfig();
+        config.unsealableStats = new ArrayList<>(List.of("minecraft:max_health"));
+        CharmConfig.setForTest(config);
+        alice.getInventory().setSelectedSlot(0);
+        alice.getInventory().setItem(0, new ItemStack(CharmOfSealing.charm.get()));
+        charm = alice.getInventory().getItem(0);
+        CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
+                id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.05),
+                id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(10.0))).withActive(true));
+    }
+
+    private void unsealableCheck() {
+        checkNear("an unsealable stat isn't capped", value(alice, Attributes.MAX_HEALTH), 20.0);
+        checkNear("other stats on the same charm still are", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+        check("an unsealable stat isn't offered in the screen's list",
+                AttributeCatalog.forPlayer(alice).stream().noneMatch(e -> e.id().equals(id(Attributes.MAX_HEALTH))));
+        UpdateSealsPayload.handle(new UpdateSealsPayload(InteractionHand.MAIN_HAND, Map.of(
+                id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.06),
+                id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(12.0))), alice);
+        SealProfile saved = CharmOfSealingItem.profile(charm);
+        check("saving drops an unsealable stat", saved.entry(id(Attributes.MAX_HEALTH)).isEmpty());
+        check("saving keeps the other stats", saved.ceiling(id(Attributes.MOVEMENT_SPEED)).equals(Optional.of(0.06)));
+        CharmConfig.setForTest(new CharmConfig());
+    }
+
+    private void floorChecks() {
+        CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
+                id(Attributes.LUCK), SealEntry.ofFloor(2.0))).withActive(true));
+        UpdateSealsPayload.handle(new UpdateSealsPayload(InteractionHand.MAIN_HAND, Map.of(
+                id(Attributes.LUCK), SealEntry.ofFloor(2.0),
+                id(Attributes.ARMOR), new SealEntry(Optional.of(10.0), Optional.of(5.0)))), alice);
+        SealProfile saved = CharmOfSealingItem.profile(charm);
+        check("with floors off, a floor already on the charm is kept", saved.floor(id(Attributes.LUCK)).equals(Optional.of(2.0)));
+        check("with floors off, a new floor is dropped", saved.floor(id(Attributes.ARMOR)).isEmpty());
+        check("with floors off, the ceiling next to a dropped floor is kept", saved.ceiling(id(Attributes.ARMOR)).equals(Optional.of(10.0)));
+        UpdateSealsPayload.handle(new UpdateSealsPayload(InteractionHand.MAIN_HAND, Map.of(
+                id(Attributes.LUCK), SealEntry.ofFloor(3.0))), alice);
+        check("with floors off, a changed floor is dropped", CharmOfSealingItem.profile(charm).entry(id(Attributes.LUCK)).isEmpty());
+        CharmConfig config = new CharmConfig();
+        config.allowFloors = true;
+        CharmConfig.setForTest(config);
+        UpdateSealsPayload.handle(new UpdateSealsPayload(InteractionHand.MAIN_HAND, Map.of(
+                id(Attributes.ARMOR), SealEntry.ofFloor(5.0))), alice);
+        check("with floors on, a new floor is saved", CharmOfSealingItem.profile(charm).floor(id(Attributes.ARMOR)).equals(Optional.of(5.0)));
+        CharmConfig.setForTest(new CharmConfig());
+    }
+
+    private void charmSlotSetup() {
+        CharmConfig config = new CharmConfig();
+        config.charmWorksFrom = CharmConfig.WORKS_CHARM_SLOT;
+        CharmConfig.setForTest(config);
+        CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
+                id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.05))).withActive(true));
+    }
+
+    private void charmSlotInventoryCheck() {
+        checkNear("with charm_slot, a charm in the inventory doesn't seal", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
+        ItemStack equipped = charm.copy();
+        alice.getInventory().setItem(0, ItemStack.EMPTY);
+        if (curiosSlot != null) {
+            curiosSlot.set(equipped);
+        } else {
+            alice.setItemInHand(InteractionHand.OFF_HAND, equipped);
+        }
+    }
+
+    private void charmSlotEquippedCheck() {
+        checkNear(curiosSlot != null ? "with charm_slot, a charm in the Curios charm slot seals"
+                : "with charm_slot and no Curios, a charm in the off hand seals", value(alice, Attributes.MOVEMENT_SPEED), 0.05);
+        if (curiosSlot != null) curiosSlot.set(ItemStack.EMPTY);
+        alice.setItemInHand(InteractionHand.OFF_HAND, ItemStack.EMPTY);
+        CharmConfig.setForTest(new CharmConfig());
     }
 
     private void curiosSetup() {

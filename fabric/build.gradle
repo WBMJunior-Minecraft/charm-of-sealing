@@ -34,6 +34,23 @@ loom {
     }
 }
 
+// A real-client test of the charm's screen: opens it, clicks "+ Add a seal", clicks a stat. Only set up for
+// 26.4, the version players test on. CI runs it with ./gradlew :fabric:runClientGameTest under a virtual display.
+if (minecraft_version ==~ /26\.4(\..*)?/) {
+    fabricApi {
+        configureTests {
+            createSourceSet = true
+            modId = 'charmofsealing_clienttest'
+            enableGameTests = false
+            enableClientGameTests = true
+            eula = true
+        }
+    }
+    tasks.matching { it.name == 'runClientGameTest' }.configureEach {
+        jvmArgs('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
+    }
+}
+
 // Implement mcgradleconventions loader attribute
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)
 ['apiElements', 'runtimeElements', 'sourcesElements', 'javadocElements', 'includeInternal', 'modCompileClasspath'].each { variant ->

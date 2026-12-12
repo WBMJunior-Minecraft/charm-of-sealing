@@ -1,0 +1,17 @@
+{
+    "schemaVersion": 1,
+    "id": "charmofsealing_clienttest",
+    "version": "1.0.0",
+    "name": "Charm of Sealing screen test",
+    "description": "Opens the charm's screen in a real client and clicks through it. Only runs in CI.",
+    "license": "LGPL-3.0-only",
+    "environment": "client",
+    "entrypoints": {
+        "fabric-client-gametest": [
+            "net.wbmjunior.charmofsealing.clienttest.SealingScreenClientTest"
+        ]
+    },
+    "depends": {
+        "charmofsealing": "*"
+    }
+}

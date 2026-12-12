@@ -9,6 +9,7 @@ import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
+import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
@@ -16,6 +17,7 @@ import net.wbmjunior.charmofsealing.seal.AttributeCatalog;
 
 import java.util.HashMap;
 import java.util.Map;
+import java.util.Optional;
 
 /** Client to server: replace every seal on the charm in this hand. The server checks each value. */
 public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry> seals) implements CustomPacketPayload {
@@ -30,10 +32,16 @@ public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry
         return TYPE;
     }
 
-    /** Runs on the server thread. Drops unknown attributes and clamps values to each attribute's range. */
+    /**
+     * Runs on the server thread. Drops unknown attributes and the ones the config says can't be sealed,
+     * clamps values to each attribute's range, and drops new or changed floors unless the config allows them
+     * (a floor already on the charm from an older version is kept as it is).
+     */
     public static void handle(UpdateSealsPayload payload, ServerPlayer player) {
         ItemStack stack = player.getItemInHand(payload.hand());
         if (!CharmOfSealingItem.isCharm(stack)) return;
+        SealRules rules = SealRules.server();
+        SealProfile before = CharmOfSealingItem.profile(stack);
         Map<Identifier, AttributeCatalog.Entry> legal = new HashMap<>();
         for (AttributeCatalog.Entry entry : AttributeCatalog.forPlayer(player)) {
             legal.put(entry.id(), entry);
@@ -42,13 +50,15 @@ public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry
         payload.seals().forEach((id, seal) -> {
             AttributeCatalog.Entry meta = legal.get(id);
             if (meta == null || seal.isEmpty()) return;
+            Optional<Double> floor = seal.floor().filter(Double::isFinite).map(v -> clamp(v, meta));
+            if (!rules.allowFloors() && !floor.equals(before.floor(id))) floor = Optional.empty();
             SealEntry cleaned = new SealEntry(
                     seal.ceiling().filter(Double::isFinite).map(v -> clamp(v, meta)),
-                    seal.floor().filter(Double::isFinite).map(v -> clamp(v, meta)),
+                    floor,
                     seal.ratio().filter(Double::isFinite).map(r -> Math.max(SealEntry.MIN_RATIO, Math.min(SealEntry.MAX_RATIO, r))));
             if (!cleaned.isEmpty()) clean.put(id, cleaned);
         });
-        CharmOfSealingItem.setProfile(stack, CharmOfSealingItem.profile(stack).withSeals(clean));
+        CharmOfSealingItem.setProfile(stack, before.withSeals(clean));
     }
 
     private static double clamp(double value, AttributeCatalog.Entry meta) {
