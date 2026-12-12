@@ -1,6 +1,6 @@
 package net.wbmjunior.charmofsealing.seal;
 
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 
@@ -36,12 +36,12 @@ public final class SealDefinitions {
 
     private SealDefinitions() {}
 
-    private static Identifier mc(String path) {
-        return Identifier.withDefaultNamespace(path);
+    private static ResourceLocation mc(String path) {
+        return ResourceLocation.withDefaultNamespace(path);
     }
 
-    private static Identifier id(String namespace, String path) {
-        return Identifier.fromNamespaceAndPath(namespace, path);
+    private static ResourceLocation id(String namespace, String path) {
+        return ResourceLocation.fromNamespaceAndPath(namespace, path);
     }
 
     /** The presets in force: the charm is on and at least one of the preset's attributes is sealed. */

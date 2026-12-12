@@ -1,17 +1,16 @@
 package net.wbmjunior.charmofsealing.item;
 
 import net.minecraft.ChatFormatting;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.network.chat.Component;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
-import net.minecraft.world.InteractionResult;
+import net.minecraft.world.InteractionResultHolder;
 import net.minecraft.world.SimpleMenuProvider;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
-import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.level.Level;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.config.SealRules;
@@ -50,11 +49,11 @@ public class CharmOfSealingItem extends Item {
     }
 
     @Override
-    public InteractionResult use(Level level, Player player, InteractionHand hand) {
+    public InteractionResultHolder<ItemStack> use(Level level, Player player, InteractionHand hand) {
         if (!level.isClientSide() && player instanceof ServerPlayer serverPlayer) {
             openMenu(serverPlayer, hand);
         }
-        return InteractionResult.SUCCESS;
+        return InteractionResultHolder.sidedSuccess(player.getItemInHand(hand), level.isClientSide());
     }
 
     public static void openMenu(ServerPlayer player, InteractionHand hand) {
@@ -72,7 +71,11 @@ public class CharmOfSealingItem extends Item {
      * with a line saying to hold Shift for the rest.
      */
     @Override
-    public void appendHoverText(ItemStack stack, TooltipContext context, TooltipDisplay display, Consumer<Component> tooltip, TooltipFlag flag) {
+    public void appendHoverText(ItemStack stack, TooltipContext context, List<Component> lines, TooltipFlag flag) {
+        tooltipLines(stack, lines::add);
+    }
+
+    private static void tooltipLines(ItemStack stack, Consumer<Component> tooltip) {
         SealProfile profile = profile(stack);
         tooltip.accept(profile.active()
                 ? Component.translatable("charmofsealing.tooltip.on").withStyle(ChatFormatting.GREEN)
@@ -98,9 +101,9 @@ public class CharmOfSealingItem extends Item {
             out.add(Component.translatable("charmofsealing.rule.line", preset.label(), Component.translatable("charmofsealing.rule.sealed"))
                     .withStyle(ChatFormatting.GOLD));
         }
-        List<Map.Entry<Identifier, SealEntry>> seals = new ArrayList<>(profile.seals().entrySet());
+        List<Map.Entry<ResourceLocation, SealEntry>> seals = new ArrayList<>(profile.seals().entrySet());
         seals.sort(Comparator.comparing(e -> SealText.statName(e.getKey()).getString()));
-        for (Map.Entry<Identifier, SealEntry> e : seals) {
+        for (Map.Entry<ResourceLocation, SealEntry> e : seals) {
             out.add(SealText.line(e.getKey(), e.getValue()).copy().withStyle(ChatFormatting.GRAY));
         }
         return out;

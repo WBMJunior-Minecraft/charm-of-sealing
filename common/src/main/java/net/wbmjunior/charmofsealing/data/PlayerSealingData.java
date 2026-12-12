@@ -3,7 +3,7 @@ package net.wbmjunior.charmofsealing.data;
 import com.mojang.serialization.Codec;
 import com.mojang.serialization.MapCodec;
 import com.mojang.serialization.codecs.RecordCodecBuilder;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 
 import java.util.Map;
 
@@ -12,9 +12,9 @@ import java.util.Map;
  * {@link LegacyMigration} reads it, to move old caps onto the player's charm. Stored as the player
  * attachment {@code charmofsealing:sealing_data}, as before.
  */
-public record PlayerSealingData(Map<Identifier, Double> caps) {
+public record PlayerSealingData(Map<ResourceLocation, Double> caps) {
     public static final MapCodec<PlayerSealingData> MAP_CODEC = RecordCodecBuilder.mapCodec(i -> i.group(
-            Codec.unboundedMap(Identifier.CODEC, Codec.DOUBLE).fieldOf("caps").forGetter(PlayerSealingData::caps)
+            Codec.unboundedMap(ResourceLocation.CODEC, Codec.DOUBLE).fieldOf("caps").forGetter(PlayerSealingData::caps)
     ).apply(i, caps -> new PlayerSealingData(AttributeIds.upgradeKeys(caps))));
     public static final Codec<PlayerSealingData> CODEC = MAP_CODEC.codec();
 

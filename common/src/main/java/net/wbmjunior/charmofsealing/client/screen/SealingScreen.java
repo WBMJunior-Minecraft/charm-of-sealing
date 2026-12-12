@@ -1,22 +1,22 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.Tooltip;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.inventory.MenuAccess;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.client.compat.CompatScreen;
+import net.wbmjunior.charmofsealing.client.compat.Gfx;
 import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
+import net.wbmjunior.charmofsealing.client.compat.KeyEvent;
+import net.wbmjunior.charmofsealing.client.compat.MouseButtonEvent;
 import net.wbmjunior.charmofsealing.config.CharmConfig;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
@@ -29,7 +29,7 @@ import net.wbmjunior.charmofsealing.seal.CapabilitySeal;
 import net.wbmjunior.charmofsealing.seal.SealCategory;
 import net.wbmjunior.charmofsealing.seal.SealDefinitions;
 import net.wbmjunior.charmofsealing.seal.SealText;
-import org.jspecify.annotations.Nullable;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -93,11 +93,11 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private SealRules rules = SealRules.DEFAULT;
     private boolean showIds;
     private final List<Row> all = new ArrayList<>();
-    private final Map<Identifier, Row> byId = new HashMap<>();
-    private final Map<Identifier, SealEntry> working = new HashMap<>();
-    private final Map<Identifier, SealEntry> lastSaved = new HashMap<>();
+    private final Map<ResourceLocation, Row> byId = new HashMap<>();
+    private final Map<ResourceLocation, SealEntry> working = new HashMap<>();
+    private final Map<ResourceLocation, SealEntry> lastSaved = new HashMap<>();
     /** Seals added on this screen that have no limit yet. They show in the list but aren't saved. */
-    private final Set<Identifier> blank = new LinkedHashSet<>();
+    private final Set<ResourceLocation> blank = new LinkedHashSet<>();
     private View view = View.MAIN;
     @Nullable
     private Row selected;
@@ -165,11 +165,6 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     @Override
     public boolean isPauseScreen() {
         return false;
-    }
-
-    @Override
-    public boolean isInGameUi() {
-        return true;
     }
 
     static int tickColour(SealCategory category) {
@@ -553,7 +548,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     @Override
-    public void drawLine(GuiGraphicsExtractor g, AttributeList list, AttributeList.Line line, int x, int top, int right,
+    public void drawLine(Gfx g, AttributeList list, AttributeList.Line line, int x, int top, int right,
                          boolean hovered, boolean isSelected, int mouseX, int mouseY) {
         int textY = top + 3;
         if (line.header() != null) {
@@ -619,7 +614,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
 
     private List<Row> rowsOf(CapabilitySeal preset) {
         List<Row> out = new ArrayList<>();
-        for (Identifier id : preset.attributes()) {
+        for (ResourceLocation id : preset.attributes()) {
             Row r = byId.get(id);
             if (r != null) out.add(r);
         }
@@ -696,7 +691,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     double unsealed(Row row) {
         AttributeInstance inst = minecraft.player.getAttribute(row.entry.holder());
         if (inst == null) return 0.0;
-        Identifier ours = SealingEnforcer.modifierIdFor(row.entry.id());
+        ResourceLocation ours = SealingEnforcer.modifierIdFor(row.entry.id());
         if (!inst.hasModifier(ours)) return inst.getValue();
         AttributeInstance scratch = new AttributeInstance(row.entry.holder(), i -> {});
         scratch.setBaseValue(inst.getBaseValue());
@@ -725,7 +720,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     private void put(Row row, SealEntry entry) {
-        Identifier id = row.entry.id();
+        ResourceLocation id = row.entry.id();
         if (entry.isEmpty()) {
             working.remove(id);
             blank.add(id);
@@ -743,10 +738,10 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     private int unsavedCount() {
-        Set<Identifier> ids = new HashSet<>(working.keySet());
+        Set<ResourceLocation> ids = new HashSet<>(working.keySet());
         ids.addAll(lastSaved.keySet());
         int n = 0;
-        for (Identifier id : ids) {
+        for (ResourceLocation id : ids) {
             if (!Objects.equals(working.get(id), lastSaved.get(id))) n++;
         }
         return n;
@@ -1081,7 +1076,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         }
         if (!inBox) {
             if (super.keyPressed(event)) return true;
-            if (minecraft.options.keyInventory.matches(event)) {
+            if (minecraft.options.keyInventory.matches(event.key(), event.scancode())) {
                 onClose();
                 return true;
             }
@@ -1089,13 +1084,13 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         }
         if (key == KEY_TAB) return super.keyPressed(event);
         EditBox box = (EditBox) getFocused();
-        return box.keyPressed(event) || box.canConsumeInput();
+        return GuiCompat.keyPressed(box, event) || box.canConsumeInput();
     }
 
     // ---- drawing
 
     @Override
-    protected void drawBackground(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void drawBackground(Gfx g, int mouseX, int mouseY) {
         int x = left;
         int y = top;
         int W = panelW;
@@ -1109,7 +1104,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     @Override
-    protected void drawForeground(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void drawForeground(Gfx g, int mouseX, int mouseY) {
         int L = left + PAD;
         int R = left + panelW - PAD;
         g.text(font, font.plainSubstrByWidth(title.getString(), R - L - toggleButton.getWidth() - 8), L, top + 7, COL_BRASS, false);
@@ -1139,7 +1134,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         drawFooter(g, mouseX, mouseY);
     }
 
-    private void drawStatus(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
+    private void drawStatus(Gfx g, int L, int R, int mouseX, int mouseY) {
         boolean active = menu.profile().active();
         int saved = lastSaved.size();
         int holding = 0;
@@ -1166,7 +1161,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         trimmed(g, line, L, top + 24, R - L, active ? COL_ON : COL_DIM, mouseX, mouseY, tip);
     }
 
-    private void drawEditor(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
+    private void drawEditor(Gfx g, int L, int R, int mouseX, int mouseY) {
         int y = dockY;
         int innerL = L + 5;
         int innerR = R - 5;
@@ -1204,7 +1199,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         trimmed(g, outcome.text.getString(), innerL, resultY, innerR - innerL, outcome.colour, mouseX, mouseY, outcome.detail);
     }
 
-    private void drawPickInfo(GuiGraphicsExtractor g, int L, int R, int mouseX, int mouseY) {
+    private void drawPickInfo(Gfx g, int L, int R, int mouseX, int mouseY) {
         int y = dockY;
         int innerL = L + 5;
         int innerR = R - 5;
@@ -1230,7 +1225,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         trimmed(g, action, innerL, y + dockH - 13, innerR - innerL, COL_PENDING, mouseX, mouseY, null);
     }
 
-    private void drawFooter(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    private void drawFooter(Gfx g, int mouseX, int mouseY) {
         int from = undoButton.getX() + undoButton.getWidth() + 6;
         int to = doneButton.getX() - 6;
         if (to - from < 16) return;
@@ -1297,7 +1292,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private record Outcome(Component text, int colour, @Nullable Component detail) {}
 
     /** Draws one line cut to fit; hovering it shows the tooltip, or the whole line when it was cut. */
-    private void trimmed(GuiGraphicsExtractor g, String text, int x, int y, int maxW, int colour, int mouseX, int mouseY, @Nullable Component tip) {
+    private void trimmed(Gfx g, String text, int x, int y, int maxW, int colour, int mouseX, int mouseY, @Nullable Component tip) {
         String cut = font.plainSubstrByWidth(text, Math.max(0, maxW));
         g.text(font, cut, x, y, colour, false);
         boolean over = mouseX >= x && mouseX < x + Math.max(font.width(cut), 1) && mouseY >= y - 1 && mouseY < y + 9;
@@ -1309,14 +1304,14 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         }
     }
 
-    private void centered(GuiGraphicsExtractor g, Component text, int y, int colour) {
+    private void centered(Gfx g, Component text, int y, int colour) {
         int L = left + PAD;
         int R = left + panelW - PAD;
         String cut = font.plainSubstrByWidth(text.getString(), R - L);
         g.text(font, cut, L + (R - L - font.width(cut)) / 2, y, colour, false);
     }
 
-    private void tooltip(GuiGraphicsExtractor g, Component text, int mouseX, int mouseY) {
+    private void tooltip(Gfx g, Component text, int mouseX, int mouseY) {
         g.setTooltipForNextFrame(font, Tooltip.splitTooltip(minecraft, text), mouseX, mouseY);
     }
 

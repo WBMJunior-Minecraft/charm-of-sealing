@@ -15,8 +15,7 @@ import net.minecraft.nbt.Tag;
 import net.minecraft.network.Connection;
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.protocol.PacketFlow;
-import net.minecraft.resources.Identifier;
-import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.level.ClientInformation;
 import net.minecraft.server.level.ServerPlayer;
@@ -33,8 +32,7 @@ import net.minecraft.world.item.Item;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.TooltipFlag;
 import net.minecraft.world.item.component.CustomData;
-import net.minecraft.world.item.component.TooltipDisplay;
-import net.minecraft.world.item.crafting.Recipe;
+import net.wbmjunior.charmofsealing.data.AttributeIds;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
 import net.wbmjunior.charmofsealing.command.CharmCommand;
@@ -77,7 +75,7 @@ public final class SelfTest {
     public static Consumer<Connection> selfTestConnection = connection -> {};
 
     private static final int TIMEOUT_TICKS = 2400;
-    private static final Identifier SWORD = Identifier.fromNamespaceAndPath("charmofsealing_selftest", "sword");
+    private static final ResourceLocation SWORD = ResourceLocation.fromNamespaceAndPath("charmofsealing_selftest", "sword");
 
     private static SelfTest running;
 
@@ -163,7 +161,7 @@ public final class SelfTest {
         then(0, "join", () -> {
             alice = join("CharmAlice", null);
             charm = new ItemStack(CharmOfSealing.charm.get());
-            alice.getInventory().setSelectedSlot(0);
+            alice.getInventory().selected = 0;
             alice.getInventory().setItem(0, charm);
             charm = alice.getInventory().getItem(0);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
@@ -196,16 +194,16 @@ public final class SelfTest {
             checkNear("luck is back to 0 once the seal is gone", value(alice, Attributes.LUCK), 0.0);
             checkNear("movement speed is back to 0.1 once the seal is gone", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
             alice.getAttribute(Attributes.ATTACK_DAMAGE).addTransientModifier(new AttributeModifier(SWORD, 5.0, AttributeModifier.Operation.ADD_VALUE));
-            check("Strength can be applied while no charm is active", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
+            check("Strength can be applied while no charm is active", alice.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600)));
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0))).withActive(true));
         });
         then(3, "melee preset", () -> {
             checkNear("attack damage with a +5 weapon is capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
-            check("the melee seal removes an existing Strength effect", !alice.hasEffect(MobEffects.STRENGTH));
-            boolean added = alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600));
-            check("the melee seal blocks a new Strength effect", !added && !alice.hasEffect(MobEffects.STRENGTH));
-            check("other effects still apply", alice.addEffect(new MobEffectInstance(MobEffects.SPEED, 600)));
+            check("the melee seal removes an existing Strength effect", !alice.hasEffect(MobEffects.DAMAGE_BOOST));
+            boolean added = alice.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600));
+            check("the melee seal blocks a new Strength effect", !added && !alice.hasEffect(MobEffects.DAMAGE_BOOST));
+            check("other effects still apply", alice.addEffect(new MobEffectInstance(MobEffects.MOVEMENT_SPEED, 600)));
             // Speed would change movement speed for the checks below.
             alice.removeAllEffects();
             alice.getAttribute(Attributes.ATTACK_DAMAGE).removeModifier(SWORD);
@@ -262,17 +260,16 @@ public final class SelfTest {
                 CharmOfSealing.id(CharmOfSealing.SEAL_PROFILE_NAME).equals(BuiltInRegistries.DATA_COMPONENT_TYPE.getKey(CharmOfSealing.sealProfile.get())));
         check("the menu is registered as charmofsealing:sealing_menu",
                 CharmOfSealing.id(CharmOfSealing.MENU_NAME).equals(BuiltInRegistries.MENU.getKey(CharmOfSealing.menu.get())));
-        ResourceKey<Recipe<?>> recipe = ResourceKey.create(Registries.RECIPE, CharmOfSealing.id(CharmOfSealing.CHARM_NAME));
-        check("the charm's recipe is loaded", server.getRecipeManager().byKey(recipe).isPresent());
-        TagKey<Item> curiosCharm = TagKey.create(Registries.ITEM, Identifier.fromNamespaceAndPath("curios", "charm"));
+        check("the charm's recipe is loaded", server.getRecipeManager().byKey(CharmOfSealing.id(CharmOfSealing.CHARM_NAME)).isPresent());
+        TagKey<Item> curiosCharm = TagKey.create(Registries.ITEM, ResourceLocation.fromNamespaceAndPath("curios", "charm"));
         check("the charm is in the curios:charm item tag", BuiltInRegistries.ITEM.wrapAsHolder(item).is(curiosCharm));
     }
 
     private void codecs() {
         SealProfile profile = SealProfile.EMPTY.withSeals(Map.of(
-                Identifier.withDefaultNamespace("movement_speed"), SealEntry.ofCeiling(0.05),
-                Identifier.withDefaultNamespace("max_health"), SealEntry.ofRatio(0.5),
-                Identifier.fromNamespaceAndPath("somemod", "mana"), new SealEntry(Optional.of(3.0), Optional.of(1.0), Optional.of(0.25)))).withActive(true);
+                ResourceLocation.withDefaultNamespace("movement_speed"), SealEntry.ofCeiling(0.05),
+                ResourceLocation.withDefaultNamespace("max_health"), SealEntry.ofRatio(0.5),
+                ResourceLocation.fromNamespaceAndPath("somemod", "mana"), new SealEntry(Optional.of(3.0), Optional.of(1.0), Optional.of(0.25)))).withActive(true);
 
         DynamicOps<Tag> ops = server.registryAccess().createSerializationContext(NbtOps.INSTANCE);
         Tag encoded = SealProfile.CODEC.encodeStart(ops, profile).getOrThrow();
@@ -301,15 +298,15 @@ public final class SelfTest {
         old.putBoolean("active", true);
         SealProfile upgraded = SealProfile.CODEC.parse(ops, old).getOrThrow();
         check("a 2.0.3 charm's generic.movement_speed seal loads as movement_speed",
-                upgraded.ceiling(Identifier.withDefaultNamespace("movement_speed")).equals(Optional.of(0.05)));
+                upgraded.ceiling(ResourceLocation.withDefaultNamespace("movement_speed")).equals(Optional.of(0.05)));
         check("a 2.0.3 charm's player.block_interaction_range seal loads as block_interaction_range",
-                upgraded.entry(Identifier.withDefaultNamespace("block_interaction_range")).ratio().equals(Optional.of(0.5)));
+                upgraded.entry(ResourceLocation.withDefaultNamespace("block_interaction_range")).ratio().equals(Optional.of(0.5)));
         check("a 2.0.3 charm stays switched on", upgraded.active());
     }
 
     private void updatePayload() {
-        Map<Identifier, SealEntry> sent = new HashMap<>();
-        sent.put(Identifier.withDefaultNamespace("not_a_real_attribute"), SealEntry.ofCeiling(1.0));
+        Map<ResourceLocation, SealEntry> sent = new HashMap<>();
+        sent.put(ResourceLocation.withDefaultNamespace("not_a_real_attribute"), SealEntry.ofCeiling(1.0));
         sent.put(id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(99999.0));
         sent.put(id(Attributes.MAX_HEALTH), SealEntry.ofRatio(5.0));
         sent.put(id(Attributes.LUCK), SealEntry.ofCeiling(Double.NaN));
@@ -318,7 +315,7 @@ public final class SelfTest {
         charm = alice.getMainHandItem();
         UpdateSealsPayload.handle(new UpdateSealsPayload(InteractionHand.MAIN_HAND, sent), alice);
         SealProfile saved = CharmOfSealingItem.profile(charm);
-        check("saving drops unknown attributes", saved.entry(Identifier.withDefaultNamespace("not_a_real_attribute")).isEmpty());
+        check("saving drops unknown attributes", saved.entry(ResourceLocation.withDefaultNamespace("not_a_real_attribute")).isEmpty());
         check("saving clamps a value to the attribute's range", saved.ceiling(id(Attributes.MOVEMENT_SPEED)).equals(Optional.of(1024.0)));
         check("saving clamps a percentage to 100%", saved.entry(id(Attributes.MAX_HEALTH)).ratio().equals(Optional.of(1.0)));
         check("saving drops a value that isn't a number", saved.entry(id(Attributes.LUCK)).isEmpty());
@@ -334,7 +331,7 @@ public final class SelfTest {
         check("the tooltip lists each seal with its limit in plain words",
                 text.contains(SealText.line(id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(1024.0)).getString()));
         ItemStack many = new ItemStack(CharmOfSealing.charm.get());
-        Map<Identifier, SealEntry> seals = new HashMap<>();
+        Map<ResourceLocation, SealEntry> seals = new HashMap<>();
         for (Holder<Attribute> a : List.of(Attributes.ARMOR, Attributes.LUCK, Attributes.MAX_HEALTH, Attributes.ATTACK_SPEED,
                 Attributes.STEP_HEIGHT, Attributes.GRAVITY, Attributes.SCALE)) {
             seals.put(id(a), SealEntry.ofCeiling(1.0));
@@ -350,7 +347,7 @@ public final class SelfTest {
 
     private static List<Component> tooltip(ItemStack stack) {
         List<Component> lines = new ArrayList<>();
-        stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, TooltipDisplay.DEFAULT, lines::add, TooltipFlag.NORMAL);
+        stack.getItem().appendHoverText(stack, Item.TooltipContext.EMPTY, lines, TooltipFlag.NORMAL);
         return lines;
     }
 
@@ -381,7 +378,7 @@ public final class SelfTest {
         CharmConfig config = new CharmConfig();
         config.unsealableStats = new ArrayList<>(List.of("minecraft:max_health"));
         CharmConfig.setForTest(config);
-        alice.getInventory().setSelectedSlot(0);
+        alice.getInventory().selected = 0;
         alice.getInventory().setItem(0, new ItemStack(CharmOfSealing.charm.get()));
         charm = alice.getInventory().getItem(0);
         CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
@@ -481,14 +478,14 @@ public final class SelfTest {
             old.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
             player.getInventory().setItem(5, old);
             CharmOfSealing.platform.setLegacyData(player, new PlayerSealingData(Map.of(
-                    Identifier.withDefaultNamespace("generic.max_health"), 8.0)));
+                    ResourceLocation.withDefaultNamespace("generic.max_health"), 8.0)));
         });
     }
 
     private void legacyCheck() {
         ItemStack moved = bob.getInventory().getItem(5);
         SealProfile profile = CharmOfSealingItem.profile(moved);
-        check("old per-player caps move onto the charm on join", profile.ceiling(Identifier.withDefaultNamespace("max_health")).equals(Optional.of(8.0)));
+        check("old per-player caps move onto the charm on join", profile.ceiling(ResourceLocation.withDefaultNamespace("max_health")).equals(Optional.of(8.0)));
         check("the old on/off switch carries over", profile.active());
         check("the old per-player data is cleared", CharmOfSealing.platform.legacyData(bob).map(PlayerSealingData::isEmpty).orElse(true));
         checkNear("the moved caps apply", value(bob, Attributes.MAX_HEALTH), 8.0);
@@ -510,8 +507,8 @@ public final class SelfTest {
         return player;
     }
 
-    private static Identifier id(Holder<Attribute> attribute) {
-        return attribute.unwrapKey().orElseThrow().identifier();
+    private static ResourceLocation id(Holder<Attribute> attribute) {
+        return AttributeIds.of(attribute);
     }
 
     private static double value(ServerPlayer player, Holder<Attribute> attribute) {

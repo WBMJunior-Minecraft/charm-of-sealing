@@ -10,7 +10,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        mc: ["26.1.2", "26.2", "26.3", "26.4"]
+        mc: ["1.21.1"]
     name: Minecraft ${{ matrix.mc }}
     runs-on: ubuntu-latest
     steps:
@@ -18,7 +18,7 @@ jobs:
       - uses: actions/setup-java@v4
         with:
           distribution: temurin
-          java-version: 25
+          java-version: 21
       - uses: gradle/actions/setup-gradle@v4
       - name: Build
         run: ./gradlew build -Pmc=${{ matrix.mc }} --stacktrace
@@ -34,7 +34,7 @@ jobs:
                 net/wbmjunior/charmofsealing/client/screen/SealingScreen.class \
                 net/wbmjunior/charmofsealing/selftest/SelfTest.class \
                 net/wbmjunior/charmofsealing/config/CharmConfig.class \
-                assets/charmofsealing/items/charm_of_sealing.json \
+                assets/charmofsealing/models/item/charm_of_sealing.json \
                 assets/charmofsealing/lang/en_us.json \
                 assets/charmofsealing/textures/item/charm_of_sealing.png \
                 data/charmofsealing/recipe/charm_of_sealing.json \
@@ -51,7 +51,7 @@ jobs:
             unzip -p "$jar" "$meta" | grep -q "${{ matrix.mc }}" || unzip -p "$jar" "$meta" | grep -q "$(echo ${{ matrix.mc }} | cut -d. -f1-2)"
           }
           check fabric/build/libs/charmofsealing-fabric-${{ matrix.mc }}-*[0-9].jar fabric.mod.json \
-            net/wbmjunior/charmofsealing/fabric/CharmOfSealingFabric.class
+            net/wbmjunior/charmofsealing/fabric/mixin/LivingEntityMixin.class
           check neoforge/build/libs/charmofsealing-neoforge-${{ matrix.mc }}-*[0-9].jar META-INF/neoforge.mods.toml \
             net/wbmjunior/charmofsealing/neoforge/CharmOfSealingNeoForge.class
       - name: Look for optional mod builds
@@ -79,7 +79,7 @@ jobs:
             log=$loader-server.log
             timeout 900 ./gradlew :$loader:runServer -Pmc=${{ matrix.mc }} --console=plain > "$log" 2>&1 < /dev/null || true
             grep "CHARM SELFTEST" "$log" | sed 's/.*CHARM SELFTEST/ /' || true
-            if [ "$loader" = neoforge ] && [ "${{ matrix.mc }}" != "26.4" ] && ! grep -q "CHARM SELFTEST Curios found" "$log"; then
+            if [ "$loader" = neoforge ] && ! grep -q "CHARM SELFTEST Curios found" "$log"; then
               tail -n 150 "$log"
               echo "::error::Curios didn't load on the NeoForge test server for ${{ matrix.mc }}, so the charm slot wasn't tested"
               fail=1; continue
@@ -107,32 +107,3 @@ jobs:
             neoforge/build/libs/*[0-9].jar
             *-server.log
 
-  screen-test:
-    # Opens the charm's screen in a real Fabric 26.4 client under a virtual display and clicks through it.
-    name: Screen test (Fabric 26.4)
-    runs-on: ubuntu-24.04
-    steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-java@v4
-        with:
-          distribution: temurin
-          java-version: 25
-      - uses: gradle/actions/setup-gradle@v4
-      - name: Install a virtual display
-        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb mesa-vulkan-drivers libgl1-mesa-dri
-      - name: Run the screen test
-        run: |
-          set -o pipefail
-          xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :fabric:runClientGameTest -Pmc=26.4 --stacktrace --console=plain 2>&1 | tee screen-test.log
-      - name: Show what the test clicked
-        if: always()
-        run: grep "CHARM CLIENTTEST" screen-test.log || tail -n 200 screen-test.log
-      - uses: actions/upload-artifact@v4
-        if: always()
-        with:
-          name: screen-test
-          path: |
-            screen-test.log
-            fabric/build/run/**/screenshots/**
-            fabric/run/**/screenshots/**
-            fabric/runs/**/screenshots/**

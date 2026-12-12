@@ -2,7 +2,7 @@ package net.wbmjunior.charmofsealing.event;
 
 import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.effect.MobEffectInstance;
 import net.minecraft.world.entity.LivingEntity;
 import net.minecraft.world.entity.ai.attributes.Attribute;
@@ -10,6 +10,7 @@ import net.minecraft.world.entity.ai.attributes.AttributeInstance;
 import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
+import net.wbmjunior.charmofsealing.data.AttributeIds;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
@@ -33,7 +34,7 @@ import java.util.concurrent.ConcurrentHashMap;
  * lists as unsealable are skipped, so their seals stop working as soon as they're added to the list.
  */
 public final class SealingEnforcer {
-    private static final Map<UUID, Map<Identifier, Double>> APPLIED = new ConcurrentHashMap<>();
+    private static final Map<UUID, Map<ResourceLocation, Double>> APPLIED = new ConcurrentHashMap<>();
     private static final double EPSILON = 1.0E-9;
 
     private SealingEnforcer() {}
@@ -41,17 +42,17 @@ public final class SealingEnforcer {
     public static void tick(Player player) {
         if (player.level().isClientSide()) return;
         Optional<ItemStack> charm = Charms.findActive(player);
-        Map<Identifier, Double> applied = APPLIED.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
+        Map<ResourceLocation, Double> applied = APPLIED.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
         if (charm.isEmpty()) {
             if (!applied.isEmpty()) clearAll(player, applied);
             return;
         }
         SealProfile profile = CharmOfSealingItem.profile(charm.get());
         SealRules rules = SealRules.server();
-        Set<Identifier> wanted = new HashSet<>();
+        Set<ResourceLocation> wanted = new HashSet<>();
         profile.seals().forEach((attributeId, entry) -> {
             if (!rules.canSeal(attributeId)) return;
-            Holder<Attribute> holder = BuiltInRegistries.ATTRIBUTE.get(attributeId).orElse(null);
+            Holder<Attribute> holder = AttributeIds.lookup(attributeId).orElse(null);
             if (holder == null) return;
             AttributeInstance instance = player.getAttribute(holder);
             if (instance == null) return;
@@ -64,7 +65,7 @@ public final class SealingEnforcer {
             return true;
         });
         SealDefinitions.activeFor(profile, rules).forEach(seal -> {
-            seal.effects().forEach(effectId -> BuiltInRegistries.MOB_EFFECT.get(effectId).ifPresent(effect -> {
+            seal.effects().forEach(effectId -> BuiltInRegistries.MOB_EFFECT.getHolder(effectId).ifPresent(effect -> {
                 if (player.hasEffect(effect)) player.removeEffect(effect);
             }));
             if (seal.clampFlightAbility() && !player.isCreative() && !player.isSpectator()
@@ -81,7 +82,7 @@ public final class SealingEnforcer {
         if (!(entity instanceof Player player) || player.level().isClientSide()) return true;
         Optional<ItemStack> charm = Charms.findActive(player);
         if (charm.isEmpty()) return true;
-        Identifier id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
+        ResourceLocation id = BuiltInRegistries.MOB_EFFECT.getKey(effect.getEffect().value());
         if (id == null) return true;
         return SealDefinitions.activeFor(CharmOfSealingItem.profile(charm.get()), SealRules.server()).stream()
                 .noneMatch(seal -> seal.effects().contains(id));
@@ -92,8 +93,8 @@ public final class SealingEnforcer {
         APPLIED.remove(player.getUUID());
     }
 
-    private static void enforce(AttributeInstance instance, Identifier attributeId, SealEntry entry, Map<Identifier, Double> applied) {
-        Identifier modifierId = modifierIdFor(attributeId);
+    private static void enforce(AttributeInstance instance, ResourceLocation attributeId, SealEntry entry, Map<ResourceLocation, Double> applied) {
+        ResourceLocation modifierId = modifierIdFor(attributeId);
         if (instance.hasModifier(modifierId)) instance.removeModifier(modifierId);
 
         double raw = instance.getValue();
@@ -128,18 +129,18 @@ public final class SealingEnforcer {
         }
     }
 
-    private static void clearAll(Player player, Map<Identifier, Double> applied) {
+    private static void clearAll(Player player, Map<ResourceLocation, Double> applied) {
         applied.keySet().forEach(id -> removeModifier(player, id));
         applied.clear();
     }
 
-    private static void removeModifier(Player player, Identifier attributeId) {
-        BuiltInRegistries.ATTRIBUTE.get(attributeId)
+    private static void removeModifier(Player player, ResourceLocation attributeId) {
+        AttributeIds.lookup(attributeId)
                 .map(player::getAttribute)
                 .ifPresent(instance -> instance.removeModifier(modifierIdFor(attributeId)));
     }
 
-    public static Identifier modifierIdFor(Identifier attributeId) {
+    public static ResourceLocation modifierIdFor(ResourceLocation attributeId) {
         return CharmOfSealing.id("seal_" + attributeId.toString().replace(':', '_').replace('/', '_'));
     }
 }

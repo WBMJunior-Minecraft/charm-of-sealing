@@ -1,17 +1,14 @@
 plugins {
     id 'multiloader-loader'
-    id 'net.fabricmc.fabric-loom'
+    id 'net.fabricmc.fabric-loom-remap'
 }
 dependencies {
     minecraft("com.mojang:minecraft:${minecraft_version}")
-    implementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
-    implementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
+    mappings(loom.officialMojangMappings())
+    modImplementation("net.fabricmc:fabric-loader:${fabric_loader_version}")
+    modImplementation("net.fabricmc.fabric-api:fabric-api:${fabric_version}")
 }
 
-// Version-specific code: 26.4 moved menu screens into a client registry, so screen registration exists
-// once per side of that change.
-def compatDir = (minecraft_version ==~ /26\.[0-3](\..*)?/) ? 'pre26_4' : 'mc26_4'
-sourceSets.main.java.srcDir("src/compat/${compatDir}/java")
 
 loom {
     def aw = project(':common').file("src/main/resources/${mod_id}.accesswidener")
@@ -34,22 +31,6 @@ loom {
     }
 }
 
-// A real-client test of the charm's screen: opens it, clicks "+ Add a seal", clicks a stat. Only set up for
-// 26.4, the version players test on. CI runs it with ./gradlew :fabric:runClientGameTest under a virtual display.
-if (minecraft_version ==~ /26\.4(\..*)?/) {
-    fabricApi {
-        configureTests {
-            createSourceSet = true
-            modId = 'charmofsealing_clienttest'
-            enableGameTests = false
-            enableClientGameTests = true
-            eula = true
-        }
-    }
-    tasks.matching { it.name == 'runClientGameTest' }.configureEach {
-        jvmArgs('-Dfabric.client.gametest.disableNetworkSynchronizer=true')
-    }
-}
 
 // Implement mcgradleconventions loader attribute
 def loaderAttribute = Attribute.of('io.github.mcgradleconventions.loader', String)

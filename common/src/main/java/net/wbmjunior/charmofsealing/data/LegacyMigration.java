@@ -2,7 +2,7 @@ package net.wbmjunior.charmofsealing.data;
 
 import net.minecraft.core.component.DataComponents;
 import net.minecraft.nbt.CompoundTag;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.player.Player;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.item.component.CustomData;
@@ -33,7 +33,7 @@ public final class LegacyMigration {
         PlayerSealingData legacy = data.get();
         ItemStack stack = charm.get();
         SealProfile profile = CharmOfSealingItem.profile(stack);
-        Map<Identifier, SealEntry> merged = new HashMap<>(profile.seals());
+        Map<ResourceLocation, SealEntry> merged = new HashMap<>(profile.seals());
         legacy.caps().forEach((id, cap) -> merged.merge(AttributeIds.upgrade(id), SealEntry.ofCeiling(cap),
                 (existing, fresh) -> existing.ceiling().isPresent() ? existing : existing.withCeiling(fresh.ceiling())));
         boolean active = readLegacyActive(stack, profile.active());
@@ -46,6 +46,6 @@ public final class LegacyMigration {
         CustomData custom = stack.get(DataComponents.CUSTOM_DATA);
         if (custom == null) return fallback;
         CompoundTag tag = custom.copyTag();
-        return tag.getBoolean(LEGACY_ACTIVE_TAG).orElse(fallback);
+        return tag.contains(LEGACY_ACTIVE_TAG) ? tag.getBoolean(LEGACY_ACTIVE_TAG) : fallback;
     }
 }

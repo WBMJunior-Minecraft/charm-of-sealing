@@ -2,10 +2,12 @@ package net.wbmjunior.charmofsealing.client.screen;
 
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.network.chat.Component;
 import net.wbmjunior.charmofsealing.client.compat.CompatButton;
+import net.wbmjunior.charmofsealing.client.compat.Gfx;
 import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
+import net.wbmjunior.charmofsealing.client.compat.KeyEvent;
+import net.wbmjunior.charmofsealing.client.compat.MouseButtonEvent;
 
 /**
  * The screen's flat button. Lit means selected or on; the accent colour is brass unless set otherwise
@@ -34,7 +36,7 @@ final class ChipButton extends CompatButton {
     }
 
     @Override
-    protected void drawButton(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void drawButton(Gfx g, int mouseX, int mouseY) {
         boolean highlighted = GuiCompat.isHighlighted(this) && active;
         g.fill(getX(), getY(), getX() + width, getY() + height, lit ? litFill : (highlighted ? FILL_HOVER : FILL_UNLIT));
         int outline = highlighted ? SealingScreen.COL_TEXT : (lit ? accent : SealingScreen.COL_RULE);

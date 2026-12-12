@@ -29,7 +29,7 @@ public final class Charms {
     private static Optional<ItemStack> find(Player player, Predicate<ItemStack> filter, boolean charmSlotOnly) {
         boolean curios = CuriosAccess.available();
         if (!charmSlotOnly) {
-            for (ItemStack stack : player.getInventory().getNonEquipmentItems()) {
+            for (ItemStack stack : player.getInventory().items) {
                 if (CharmOfSealingItem.isCharm(stack) && filter.test(stack)) return Optional.of(stack);
             }
         }

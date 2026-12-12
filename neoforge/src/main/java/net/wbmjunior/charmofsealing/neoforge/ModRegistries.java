@@ -4,6 +4,7 @@ import net.minecraft.core.component.DataComponentType;
 import net.minecraft.core.registries.Registries;
 import net.minecraft.world.flag.FeatureFlags;
 import net.minecraft.world.inventory.MenuType;
+import net.minecraft.world.item.Item;
 import net.neoforged.bus.api.IEventBus;
 import net.neoforged.neoforge.attachment.AttachmentType;
 import net.neoforged.neoforge.registries.DeferredHolder;
@@ -28,7 +29,7 @@ final class ModRegistries {
             DeferredRegister.create(NeoForgeRegistries.Keys.ATTACHMENT_TYPES, CharmOfSealing.MOD_ID);
 
     static final DeferredItem<CharmOfSealingItem> CHARM =
-            ITEMS.registerItem(CharmOfSealing.CHARM_NAME, CharmOfSealingItem::new, properties -> properties.stacksTo(1));
+            ITEMS.registerItem(CharmOfSealing.CHARM_NAME, CharmOfSealingItem::new, new Item.Properties().stacksTo(1));
     static final DeferredHolder<DataComponentType<?>, DataComponentType<SealProfile>> SEAL_PROFILE =
             COMPONENTS.registerComponentType(CharmOfSealing.SEAL_PROFILE_NAME,
                     builder -> builder.persistent(SealProfile.CODEC).networkSynchronized(SealProfile.STREAM_CODEC));
@@ -37,7 +38,7 @@ final class ModRegistries {
     /** The per-player caps 2.0.3 kept. Only read once, to move them onto the player's charm. */
     static final DeferredHolder<AttachmentType<?>, AttachmentType<PlayerSealingData>> LEGACY_DATA =
             ATTACHMENTS.register(CharmOfSealing.LEGACY_DATA_NAME,
-                    () -> AttachmentType.builder(() -> new PlayerSealingData()).serialize(PlayerSealingData.MAP_CODEC).build());
+                    () -> AttachmentType.builder(() -> new PlayerSealingData()).serialize(PlayerSealingData.CODEC).build());
 
     static void register(IEventBus modBus) {
         ITEMS.register(modBus);

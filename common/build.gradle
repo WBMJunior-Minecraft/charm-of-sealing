@@ -13,11 +13,6 @@ neoForge {
 }
 
 
-// Version-specific code. 26.4 changed how screens and widgets draw, so a few small GUI compat
-// classes exist once per side of that change.
-def compatDir = (minecraft_version ==~ /26\.[0-3](\..*)?/) ? 'pre26_4' : 'mc26_4'
-sourceSets.main.java.srcDir("src/compat/${compatDir}/java")
-
 configurations {
     commonJava {
         canBeResolved = false

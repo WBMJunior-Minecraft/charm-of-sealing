@@ -3,7 +3,8 @@ package net.wbmjunior.charmofsealing.config;
 import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
+import net.wbmjunior.charmofsealing.data.AttributeIds;
 import net.minecraft.world.entity.player.Player;
 
 import java.util.LinkedHashSet;
@@ -15,19 +16,20 @@ import java.util.Set;
  * be sealed. The server reads them from its config file and enforces them; each player gets a copy when
  * they open a charm, so the screen shows the same rules.
  */
-public record SealRules(boolean charmSlotOnly, boolean allowFloors, Set<Identifier> unsealable) {
+public record SealRules(boolean charmSlotOnly, boolean allowFloors, Set<ResourceLocation> unsealable) {
     public static final SealRules DEFAULT = new SealRules(false, false, Set.of());
     public static final StreamCodec<ByteBuf, SealRules> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, SealRules::charmSlotOnly,
             ByteBufCodecs.BOOL, SealRules::allowFloors,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list(1024)), r -> List.<Identifier>copyOf(r.unsealable()),
+            ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(1024)), r -> List.<ResourceLocation>copyOf(r.unsealable()),
             (slot, floors, ids) -> new SealRules(slot, floors, new LinkedHashSet<>(ids)));
 
     /** The copy the server last sent to this client. Only the client reads it. */
     private static volatile SealRules client = DEFAULT;
 
     public SealRules {
-        unsealable = Set.copyOf(unsealable);
+        // Stats are named by their 1.21.2+ ids everywhere, so a config written either way works.
+        unsealable = unsealable.stream().map(AttributeIds::upgrade).collect(java.util.stream.Collectors.toUnmodifiableSet());
     }
 
     /** The rules the server enforces, from its config file. */
@@ -49,7 +51,7 @@ public record SealRules(boolean charmSlotOnly, boolean allowFloors, Set<Identifi
         return player.level().isClientSide() ? client : server();
     }
 
-    public boolean canSeal(Identifier stat) {
-        return !unsealable.contains(stat);
+    public boolean canSeal(ResourceLocation stat) {
+        return !unsealable.contains(AttributeIds.upgrade(stat));
     }
 }

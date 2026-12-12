@@ -4,10 +4,11 @@ import net.minecraft.core.Holder;
 import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.locale.Language;
 import net.minecraft.network.chat.Component;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.world.entity.ai.attributes.Attribute;
 import net.minecraft.world.entity.ai.attributes.RangedAttribute;
 import net.minecraft.world.entity.player.Player;
+import net.wbmjunior.charmofsealing.data.AttributeIds;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.config.SealRules;
 
@@ -32,8 +33,8 @@ public final class AttributeCatalog {
     public static List<Entry> forPlayer(Player player) {
         SealRules rules = SealRules.of(player);
         List<Entry> out = new ArrayList<>();
-        BuiltInRegistries.ATTRIBUTE.listElements().forEach(holder -> {
-            Identifier id = holder.key().identifier();
+        BuiltInRegistries.ATTRIBUTE.holders().forEach(holder -> {
+            ResourceLocation id = AttributeIds.of(holder);
             if (DENY.contains(id.toString()) || !rules.canSeal(id)) return;
             if (player.getAttribute(holder) == null) return;
             out.add(new Entry(holder, id, categorize(id, isBoolean(holder.value()))));
@@ -43,16 +44,16 @@ public final class AttributeCatalog {
     }
 
     /** The stat with this id, if the game knows it. */
-    public static Optional<Entry> byId(Identifier id) {
-        return BuiltInRegistries.ATTRIBUTE.get(id)
+    public static Optional<Entry> byId(ResourceLocation id) {
+        return AttributeIds.lookup(id)
                 .map(holder -> new Entry(holder, id, categorize(id, isBoolean(holder.value()))));
     }
 
-    public static SealCategory categorize(Identifier id) {
+    public static SealCategory categorize(ResourceLocation id) {
         return categorize(id, false);
     }
 
-    public static SealCategory categorize(Identifier id, boolean isBoolean) {
+    public static SealCategory categorize(ResourceLocation id, boolean isBoolean) {
         String path = id.getPath().toLowerCase(Locale.ROOT);
         String ns = id.getNamespace();
         if (isBoolean || contains(path, "flight", "fall_flying", "elytra", "creative")) {
@@ -90,7 +91,7 @@ public final class AttributeCatalog {
     }
 
     /** A plain-words name for a stat the game doesn't know, made from its id: "swim_speed" becomes "Swim Speed". */
-    public static String readableName(Identifier id) {
+    public static String readableName(ResourceLocation id) {
         return words(id.getPath());
     }
 
@@ -112,7 +113,7 @@ public final class AttributeCatalog {
     private static final ThreadLocal<DecimalFormat> FORMAT =
             ThreadLocal.withInitial(() -> new DecimalFormat("#.##", DecimalFormatSymbols.getInstance(Locale.ROOT)));
 
-    public record Entry(Holder<Attribute> holder, Identifier id, SealCategory category) {
+    public record Entry(Holder<Attribute> holder, ResourceLocation id, SealCategory category) {
         public Component displayName() {
             return Component.translatable(holder.value().getDescriptionId());
         }
@@ -152,7 +153,7 @@ public final class AttributeCatalog {
 
     /** The mod's display name for a namespace, or the namespace itself. */
     public static String modName(String namespace) {
-        if (namespace.equals(Identifier.DEFAULT_NAMESPACE)) return "Minecraft";
+        if (namespace.equals(ResourceLocation.DEFAULT_NAMESPACE)) return "Minecraft";
         if (CharmOfSealing.platform != null) {
             Optional<String> name = CharmOfSealing.platform.modName(namespace);
             if (name.isPresent()) return name.get();

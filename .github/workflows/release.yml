@@ -26,7 +26,7 @@ jobs:
       mod_id: charmofsealing
       mod_name: Charm of Sealing
       modrinth_project: charm-of-sealing
-      expected_jars: 8
+      expected_jars: 2
       fabric_depends: fabric-api
       neoforge_depends: ""
       release_footer: "Jars: one per Minecraft version and loader. Fabric needs Fabric API. Install it on both the server and every client. Curios is optional on NeoForge."

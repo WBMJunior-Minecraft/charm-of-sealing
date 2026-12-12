@@ -1,14 +1,14 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
-import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
-import net.minecraft.client.input.KeyEvent;
-import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.network.chat.Component;
 import net.wbmjunior.charmofsealing.client.compat.CompatWidget;
+import net.wbmjunior.charmofsealing.client.compat.Gfx;
 import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
-import org.jspecify.annotations.Nullable;
+import net.wbmjunior.charmofsealing.client.compat.KeyEvent;
+import net.wbmjunior.charmofsealing.client.compat.MouseButtonEvent;
+import org.jetbrains.annotations.Nullable;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -33,7 +33,7 @@ final class AttributeList extends CompatWidget {
 
     /** What the screen does for the list. */
     interface Owner {
-        void drawLine(GuiGraphicsExtractor g, AttributeList list, Line line, int left, int top, int right,
+        void drawLine(Gfx g, AttributeList list, Line line, int left, int top, int right,
                       boolean hovered, boolean selected, int mouseX, int mouseY);
 
         /** The selection moved, by click or arrow key. */
@@ -255,7 +255,7 @@ final class AttributeList extends CompatWidget {
     // ---- drawing
 
     @Override
-    protected void draw(GuiGraphicsExtractor g, int mouseX, int mouseY) {
+    protected void draw(Gfx g, int mouseX, int mouseY) {
         int x = getX();
         int y = getY();
         int right = paintRight();

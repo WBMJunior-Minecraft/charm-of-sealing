@@ -3,7 +3,7 @@ package net.wbmjunior.charmofsealing.config;
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
 import com.google.gson.JsonParseException;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 
 import java.io.IOException;
@@ -101,9 +101,9 @@ public final class CharmConfig {
 
     /** The server's rules as players get them. */
     public SealRules rules() {
-        Set<Identifier> ids = new LinkedHashSet<>();
+        Set<ResourceLocation> ids = new LinkedHashSet<>();
         for (String s : unsealableStats) {
-            Identifier id = Identifier.tryParse(s);
+            ResourceLocation id = ResourceLocation.tryParse(s);
             if (id != null) ids.add(id);
         }
         return new SealRules(WORKS_CHARM_SLOT.equals(charmWorksFrom), allowFloors, ids);
@@ -134,7 +134,7 @@ public final class CharmConfig {
         for (String s : unsealableStats) {
             if (s == null || s.isBlank()) continue;
             String trimmed = s.trim().toLowerCase(Locale.ROOT);
-            if (Identifier.tryParse(trimmed) == null) {
+            if (ResourceLocation.tryParse(trimmed) == null) {
                 problems.add("\"" + s + "\" in unsealableStats isn't a stat id");
                 continue;
             }

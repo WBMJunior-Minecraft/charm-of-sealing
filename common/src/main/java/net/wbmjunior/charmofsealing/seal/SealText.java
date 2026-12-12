@@ -2,7 +2,7 @@ package net.wbmjunior.charmofsealing.seal;
 
 import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 
 import java.math.BigDecimal;
@@ -24,7 +24,7 @@ public final class SealText {
     }
 
     /** The stat's name in the player's language, or a readable form of its id when no mod adds it. */
-    public static Component statName(Identifier id) {
+    public static Component statName(ResourceLocation id) {
         return AttributeCatalog.byId(id)
                 .<Component>map(AttributeCatalog.Entry::displayName)
                 .orElseGet(() -> Component.literal(AttributeCatalog.readableName(id)));
@@ -52,7 +52,7 @@ public final class SealText {
     }
 
     /** One line: "Movement Speed: at most 0.1". */
-    public static Component line(Identifier id, SealEntry seal) {
+    public static Component line(ResourceLocation id, SealEntry seal) {
         boolean isBoolean = AttributeCatalog.byId(id).map(AttributeCatalog.Entry::isBoolean).orElse(false);
         return Component.translatable("charmofsealing.rule.line", statName(id), rule(seal, isBoolean));
     }

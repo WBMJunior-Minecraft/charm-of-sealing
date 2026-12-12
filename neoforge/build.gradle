@@ -32,11 +32,6 @@ neoForge {
     }
 }
 
-// Version-specific code: 26.4 moved menu screens into a client registry, so screen registration exists
-// once per side of that change.
-def compatDir = (minecraft_version ==~ /26\.[0-3](\..*)?/) ? 'pre26_4' : 'mc26_4'
-sourceSets.main.java.srcDir("src/compat/${compatDir}/java")
-
 repositories {
     exclusiveContent {
         forRepository {

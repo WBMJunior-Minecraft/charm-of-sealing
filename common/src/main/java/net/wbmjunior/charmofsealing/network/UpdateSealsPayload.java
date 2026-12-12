@@ -4,7 +4,7 @@ import io.netty.buffer.ByteBuf;
 import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.network.protocol.common.custom.CustomPacketPayload;
-import net.minecraft.resources.Identifier;
+import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.item.ItemStack;
@@ -20,11 +20,11 @@ import java.util.Map;
 import java.util.Optional;
 
 /** Client to server: replace every seal on the charm in this hand. The server checks each value. */
-public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry> seals) implements CustomPacketPayload {
+public record UpdateSealsPayload(InteractionHand hand, Map<ResourceLocation, SealEntry> seals) implements CustomPacketPayload {
     public static final Type<UpdateSealsPayload> TYPE = new Type<>(CharmOfSealing.id("update_caps"));
     public static final StreamCodec<ByteBuf, UpdateSealsPayload> STREAM_CODEC = StreamCodec.composite(
             Hands.STREAM_CODEC, UpdateSealsPayload::hand,
-            ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, SealEntry.STREAM_CODEC, SealProfile.MAX_SEALS), UpdateSealsPayload::seals,
+            ByteBufCodecs.map(HashMap::new, ResourceLocation.STREAM_CODEC, SealEntry.STREAM_CODEC, SealProfile.MAX_SEALS), UpdateSealsPayload::seals,
             UpdateSealsPayload::new);
 
     @Override
@@ -42,11 +42,11 @@ public record UpdateSealsPayload(InteractionHand hand, Map<Identifier, SealEntry
         if (!CharmOfSealingItem.isCharm(stack)) return;
         SealRules rules = SealRules.server();
         SealProfile before = CharmOfSealingItem.profile(stack);
-        Map<Identifier, AttributeCatalog.Entry> legal = new HashMap<>();
+        Map<ResourceLocation, AttributeCatalog.Entry> legal = new HashMap<>();
         for (AttributeCatalog.Entry entry : AttributeCatalog.forPlayer(player)) {
             legal.put(entry.id(), entry);
         }
-        Map<Identifier, SealEntry> clean = new HashMap<>();
+        Map<ResourceLocation, SealEntry> clean = new HashMap<>();
         payload.seals().forEach((id, seal) -> {
             AttributeCatalog.Entry meta = legal.get(id);
             if (meta == null || seal.isEmpty()) return;
