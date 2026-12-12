@@ -41,6 +41,8 @@ import java.util.concurrent.atomic.AtomicReference;
 public final class ClientScreenTest implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("Charm of Sealing client test");
     private static final ResourceLocation MAX_HEALTH = ResourceLocation.withDefaultNamespace("max_health");
+    private static final ResourceLocation MOVEMENT_SPEED = ResourceLocation.withDefaultNamespace("movement_speed");
+    private static final ResourceLocation WATER_MOVEMENT = ResourceLocation.withDefaultNamespace("water_movement_efficiency");
 
     private final List<String> failures = new ArrayList<>();
     private int step;
@@ -147,6 +149,23 @@ public final class ClientScreenTest implements ClientModInitializer {
                 check(text(screen, "toggleButton").equals("Turn on"), "the button says Turn on again");
                 float max = onServer(mc, ServerPlayer::getMaxHealth);
                 check(Math.abs(max - 20f) < 0.01f, "turning the charm off gives back full max health");
+                // One stat that belongs to a preset: the preset's chip must stay unlit. Movement speed is in Swimming.
+                working(screen).put(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05));
+                call(screen, "updatePresetChips");
+                AbstractWidget swimming = swimmingChip(screen);
+                check(!lit(swimming), "sealing only movement speed leaves the Swimming preset unlit");
+                double x = swimming.getX() + swimming.getWidth() / 2.0;
+                double y = swimming.getY() + swimming.getHeight() / 2.0;
+                screen.mouseClicked(x, y, 0);
+                screen.mouseReleased(x, y, 0);
+                step = 6;
+                wait = 2;
+            }
+            case 6 -> {
+                SealingScreen screen = screen(mc);
+                check(lit(swimmingChip(screen)), "clicking a half-set preset seals the rest and lights it");
+                check(working(screen).containsKey(WATER_MOVEMENT), "the preset adds the stats that were missing");
+                check(SealEntry.ofCeiling(0.05).equals(working(screen).get(MOVEMENT_SPEED)), "the preset keeps the movement speed seal already set");
                 finish(mc);
             }
             default -> {
@@ -168,6 +187,16 @@ public final class ClientScreenTest implements ClientModInitializer {
             LOG.error("CHARM CLIENTTEST FAIL: {}", what);
             failures.add(what);
         }
+    }
+
+    private static AbstractWidget swimmingChip(SealingScreen screen) throws Exception {
+        return (AbstractWidget) ((java.util.List<?>) field(screen, "presetChips")).get(0);
+    }
+
+    private static boolean lit(AbstractWidget chip) throws Exception {
+        Field f = chip.getClass().getDeclaredField("lit");
+        f.setAccessible(true);
+        return f.getBoolean(chip);
     }
 
     private static SealingScreen screen(Minecraft mc) {

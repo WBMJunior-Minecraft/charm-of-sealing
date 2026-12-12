@@ -5,6 +5,7 @@
 ### Fixed
 - Turning the charm on or off, and saving seals, now shows right away in the charm screen. Before, the screen kept showing the old state until you closed and reopened it, so the on/off button seemed to do nothing.
 - A seal on max health lowers your health to the new max right away.
+- A preset only counts as on once every one of its stats is sealed. Before, sealing one stat that belongs to a preset, like movement speed, lit up the whole preset (Swimming), listed it as sealed in the tooltip and blocked its effects (Dolphin's Grace and Conduit Power). Clicking a half-set preset now fills in only the missing stats and keeps the seals you already set.
 
 ### Changed
 - The on/off button now says what it does, "Turn on" or "Turn off", and the charm's state ("On" or "Off") is shown beside it.

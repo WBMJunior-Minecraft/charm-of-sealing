@@ -108,6 +108,7 @@
   "charmofsealing.screen.presets": "Presets",
   "charmofsealing.screen.preset.add": "Click to seal these stats at your normal values.",
   "charmofsealing.screen.preset.remove": "Sealed. Click to remove these seals.",
+  "charmofsealing.screen.preset.partial": "%s of %s of these stats are sealed. Click to seal the rest at your normal values; the preset counts once all are sealed.",
   "charmofsealing.screen.preset.none": "None of these stats exist in this game.",
 
   "charmofsealing.screen.seals": "Seals on this charm",
