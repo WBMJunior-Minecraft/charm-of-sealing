@@ -25,6 +25,7 @@ import net.wbmjunior.charmofsealing.data.PlayerSealingData;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
+import net.wbmjunior.charmofsealing.network.CharmStatePayload;
 import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;

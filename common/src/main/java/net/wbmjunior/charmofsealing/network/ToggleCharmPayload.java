@@ -26,6 +26,8 @@ public record ToggleCharmPayload(InteractionHand hand) implements CustomPacketPa
         ItemStack stack = player.getItemInHand(payload.hand());
         if (!CharmOfSealingItem.isCharm(stack)) return;
         SealProfile profile = CharmOfSealingItem.profile(stack);
-        CharmOfSealingItem.setProfile(stack, profile.withActive(!profile.active()));
+        SealProfile toggled = profile.withActive(!profile.active());
+        CharmOfSealingItem.setProfile(stack, toggled);
+        CharmOfSealing.sendCharmState(player, payload.hand(), toggled);
     }
 }

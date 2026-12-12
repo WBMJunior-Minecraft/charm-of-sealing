@@ -119,6 +119,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private GuiEventListener pendingFocus;
 
     private ChipButton toggleButton;
+    private String toggleTipFor;
+    private boolean savedBeforeTurningOn;
     private final List<ChipButton> presetChips = new ArrayList<>();
     private ChipButton addButton;
     private AttributeList sealList;
@@ -217,11 +219,12 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         int R = left + panelW - PAD;
 
         // Header: the on/off switch.
-        int toggleW = Math.max(ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.on")),
-                ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.off")));
-        toggleButton = addRenderableWidget(new ChipButton(R - toggleW, top + 3, toggleW, 14, toggleLabel(), b -> toggleCharm())
-                .accent(COL_ON, COL_ON_FILL));
-        toggleButton.setTooltip(Tooltip.create(Component.translatable("charmofsealing.screen.toggle.tip")));
+        // The button says what pressing it does; the word beside it says what the charm is doing now.
+        int toggleW = Math.max(ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.turn_on")),
+                ChipButton.widthFor(font, Component.translatable("charmofsealing.screen.turn_off")));
+        toggleButton = addRenderableWidget(new ChipButton(R - toggleW, top + 3, toggleW, 14, toggleLabel(), b -> toggleCharm()));
+        toggleTipFor = null;
+        refreshToggle();
 
         // Main view: presets, the seals list, the editor.
         int x = L + presetsLabelW;
@@ -960,11 +963,33 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     private void toggleCharm() {
+        // Turning the charm on means "use these seals", so any unsaved changes are saved first.
+        if (!menu.profile().active() && dirty()) {
+            save();
+            savedBeforeTurningOn = true;
+        }
         CharmOfSealing.platform.sendToServer(new ToggleCharmPayload(menu.hand()));
     }
 
     private Component toggleLabel() {
+        return Component.translatable(menu.profile().active() ? "charmofsealing.screen.turn_off" : "charmofsealing.screen.turn_on");
+    }
+
+    private Component stateLabel() {
         return Component.translatable(menu.profile().active() ? "charmofsealing.screen.on" : "charmofsealing.screen.off");
+    }
+
+    /** Keeps the on/off button's words and tooltip in step with the charm and the unsaved changes. */
+    private void refreshToggle() {
+        if (toggleButton == null) return;
+        boolean active = menu.profile().active();
+        toggleButton.setMessage(toggleLabel());
+        String tipKey = active ? "charmofsealing.screen.toggle.tip.on"
+                : dirty() ? "charmofsealing.screen.toggle.tip.off_unsaved" : "charmofsealing.screen.toggle.tip.off";
+        if (!tipKey.equals(toggleTipFor)) {
+            toggleTipFor = tipKey;
+            toggleButton.setTooltip(Tooltip.create(Component.translatable(tipKey)));
+        }
     }
 
     private void say(Component message, int colour) {
@@ -986,12 +1011,12 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         boolean active = menu.profile().active();
         if (active != lastActive) {
             lastActive = active;
-            say(Component.translatable(active ? "charmofsealing.screen.flash.on" : "charmofsealing.screen.flash.off"), active ? COL_ON : COL_DIM);
+            String key = !active ? "charmofsealing.screen.flash.off"
+                    : savedBeforeTurningOn ? "charmofsealing.screen.flash.saved_on" : "charmofsealing.screen.flash.on";
+            savedBeforeTurningOn = false;
+            say(Component.translatable(key), active ? COL_ON : COL_DIM);
         }
-        if (toggleButton != null) {
-            toggleButton.setMessage(toggleLabel());
-            toggleButton.lit = active;
-        }
+        refreshToggle();
     }
 
     @Override
@@ -1107,7 +1132,10 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     protected void drawForeground(Gfx g, int mouseX, int mouseY) {
         int L = left + PAD;
         int R = left + panelW - PAD;
-        g.text(font, font.plainSubstrByWidth(title.getString(), R - L - toggleButton.getWidth() - 8), L, top + 7, COL_BRASS, false);
+        Component state = stateLabel();
+        int stateX = toggleButton.getX() - 6 - font.width(state);
+        g.text(font, state, stateX, top + 7, menu.profile().active() ? COL_ON : COL_DIM, false);
+        g.text(font, font.plainSubstrByWidth(title.getString(), stateX - L - 8), L, top + 7, COL_BRASS, false);
         if (view == View.MAIN) {
             drawStatus(g, L, R, mouseX, mouseY);
             g.text(font, Component.translatable("charmofsealing.screen.presets"), L, presetsY + 3, COL_MUTED, false);
