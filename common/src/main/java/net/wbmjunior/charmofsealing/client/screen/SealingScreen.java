@@ -629,11 +629,22 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         return out;
     }
 
+    /** Whether every one of the preset's stats has a seal. One stat on its own doesn't count. */
     private boolean presetSealed(CapabilitySeal preset) {
-        for (Row r : rowsOf(preset)) {
-            if (isListed(r)) return true;
+        List<Row> rows = rowsOf(preset);
+        if (rows.isEmpty()) return false;
+        for (Row r : rows) {
+            if (!isListed(r)) return false;
         }
-        return false;
+        return true;
+    }
+
+    private int presetListed(CapabilitySeal preset) {
+        int n = 0;
+        for (Row r : rowsOf(preset)) {
+            if (isListed(r)) n++;
+        }
+        return n;
     }
 
     private void updatePresetChips() {
@@ -647,8 +658,13 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             MutableComponent tip = preset.description().copy();
             if (rows.isEmpty()) {
                 tip.append("\n").append(Component.translatable("charmofsealing.screen.preset.none"));
+            } else if (sealed) {
+                tip.append("\n").append(Component.translatable("charmofsealing.screen.preset.remove"));
             } else {
-                tip.append("\n").append(Component.translatable(sealed ? "charmofsealing.screen.preset.remove" : "charmofsealing.screen.preset.add"));
+                int listed = presetListed(preset);
+                tip.append("\n").append(listed == 0
+                        ? Component.translatable("charmofsealing.screen.preset.add")
+                        : Component.translatable("charmofsealing.screen.preset.partial", listed, rows.size()));
             }
             chip.setTooltip(Tooltip.create(tip));
         }
@@ -670,7 +686,11 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             say(Component.translatable("charmofsealing.screen.flash.preset_removed", preset.label()), COL_PENDING);
             return;
         }
+        int added = 0;
         for (Row r : rows) {
+            // Keep a seal already set on one of the preset's stats; only fill in the missing ones.
+            if (isListed(r)) continue;
+            added++;
             AttributeInstance inst = minecraft.player.getAttribute(r.entry.holder());
             double base = inst == null ? 0.0 : inst.getBaseValue();
             double cap = r.entry.isBoolean() ? 0.0 : Clamp.of(base, r.entry.min(), r.entry.max());
@@ -682,7 +702,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         recomputeDirty();
         refreshSeals(false);
         syncEditor();
-        say(Component.translatable("charmofsealing.screen.flash.preset_added", preset.label(), rows.size()), COL_PENDING);
+        say(Component.translatable("charmofsealing.screen.flash.preset_added", preset.label(), added), COL_PENDING);
     }
 
     // ---- values

@@ -36,6 +36,7 @@ import net.minecraft.world.item.component.CustomData;
 import net.minecraft.world.item.component.TooltipDisplay;
 import net.minecraft.world.item.crafting.Recipe;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
+import net.wbmjunior.charmofsealing.seal.SealDefinitions;
 import net.wbmjunior.charmofsealing.compat.CuriosAccess;
 import net.wbmjunior.charmofsealing.command.CharmCommand;
 import net.wbmjunior.charmofsealing.config.CharmConfig;
@@ -201,11 +202,27 @@ public final class SelfTest {
             checkNear("movement speed is back to 0.1 once the seal is gone", value(alice, Attributes.MOVEMENT_SPEED), 0.1);
             alice.getAttribute(Attributes.ATTACK_DAMAGE).addTransientModifier(new AttributeModifier(SWORD, 5.0, AttributeModifier.Operation.ADD_VALUE));
             check("Strength can be applied while no charm is active", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
+            alice.removeEffect(MobEffects.STRENGTH);
             CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(Map.of(
                     id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0))).withActive(true));
         });
-        then(3, "melee preset", () -> {
+        then(3, "one stat of a preset", () -> {
             checkNear("attack damage with a +5 weapon is capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
+            SealProfile one = CharmOfSealingItem.profile(charm);
+            check("sealing only attack damage doesn't count as the melee preset",
+                    !SealDefinitions.fullySealed(SealDefinitions.MELEE, one, SealRules.DEFAULT) && SealDefinitions.sealedIn(one, SealRules.DEFAULT).isEmpty());
+            check("the tooltip doesn't call melee sealed when only attack damage is",
+                    CharmOfSealingItem.sealLines(one).size() == one.seals().size());
+            check("sealing only attack damage doesn't block Strength", alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600)));
+            Map<Identifier, SealEntry> all = new HashMap<>();
+            for (Identifier stat : SealDefinitions.sealableStats(SealDefinitions.MELEE, SealRules.DEFAULT)) all.put(stat, SealEntry.ofRatio(1.0));
+            all.put(id(Attributes.ATTACK_DAMAGE), SealEntry.ofCeiling(1.0));
+            CharmOfSealingItem.setProfile(charm, SealProfile.EMPTY.withSeals(all).withActive(true));
+        });
+        then(3, "melee preset", () -> {
+            check("sealing every melee stat counts as the melee preset",
+                    SealDefinitions.fullySealed(SealDefinitions.MELEE, CharmOfSealingItem.profile(charm), SealRules.DEFAULT));
+            checkNear("attack damage with a +5 weapon is still capped at 1", value(alice, Attributes.ATTACK_DAMAGE), 1.0);
             check("the melee seal removes an existing Strength effect", !alice.hasEffect(MobEffects.STRENGTH));
             boolean added = alice.addEffect(new MobEffectInstance(MobEffects.STRENGTH, 600));
             check("the melee seal blocks a new Strength effect", !added && !alice.hasEffect(MobEffects.STRENGTH));

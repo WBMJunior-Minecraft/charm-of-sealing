@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.seal;
 
+import net.minecraft.core.registries.BuiltInRegistries;
 import net.minecraft.resources.Identifier;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealProfile;
@@ -44,7 +45,7 @@ public final class SealDefinitions {
         return Identifier.fromNamespaceAndPath(namespace, path);
     }
 
-    /** The presets in force: the charm is on and at least one of the preset's attributes is sealed. */
+    /** The presets in force: the charm is on and every one of the preset's stats is sealed. */
     public static List<CapabilitySeal> activeFor(SealProfile profile) {
         return activeFor(profile, SealRules.DEFAULT);
     }
@@ -55,10 +56,27 @@ public final class SealDefinitions {
         return sealedIn(profile, rules);
     }
 
-    /** The presets this charm's seals touch, whether or not the charm is on. */
+    /**
+     * The presets this charm seals in full, whether or not the charm is on. A preset counts only when
+     * every one of its stats that exists here (and that these rules allow) is sealed, so sealing one
+     * stat that happens to be in a preset doesn't switch on the rest of it, like its blocked effects.
+     */
     public static List<CapabilitySeal> sealedIn(SealProfile profile, SealRules rules) {
-        return ALL.stream()
-                .filter(seal -> seal.attributes().stream().anyMatch(a -> rules.canSeal(a) && !profile.entry(a).isEmpty()))
-                .toList();
+        return ALL.stream().filter(seal -> fullySealed(seal, profile, rules)).toList();
+    }
+
+    /** Whether the charm seals every stat of this preset that exists here and these rules allow. */
+    public static boolean fullySealed(CapabilitySeal preset, SealProfile profile, SealRules rules) {
+        List<Identifier> stats = sealableStats(preset, rules);
+        return !stats.isEmpty() && stats.stream().allMatch(a -> !profile.entry(a).isEmpty());
+    }
+
+    /** The preset's stats that exist in this game and these rules allow to be sealed. */
+    public static List<Identifier> sealableStats(CapabilitySeal preset, SealRules rules) {
+        return preset.attributes().stream().filter(a -> rules.canSeal(a) && exists(a)).toList();
+    }
+
+    private static boolean exists(Identifier attribute) {
+        return BuiltInRegistries.ATTRIBUTE.containsKey(attribute);
     }
 }

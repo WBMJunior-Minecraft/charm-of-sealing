@@ -121,6 +121,21 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             float maxOff = world.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().get(0).getMaxHealth());
             check(ctx, Math.abs(maxOff - 20.0f) < 0.01f, "turning the charm off gives back full max health");
 
+            // One stat that belongs to a preset: the preset's chip must stay unlit. Movement speed is in Swimming.
+            ctx.runOnClient(mc -> {
+                working(mc).put(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05));
+                call(mc, "updatePresetChips");
+            });
+            AbstractWidget swimming = (AbstractWidget) ((java.util.List<?>) field(ctx, "presetChips")).get(0);
+            check(ctx, !lit(ctx, swimming), "sealing only movement speed leaves the Swimming preset unlit");
+            clickCentre(ctx, swimming, "the Swimming preset");
+            ctx.waitTicks(2);
+            ctx.takeScreenshot("charm-7-swimming-preset");
+            check(ctx, lit(ctx, swimming), "clicking a half-set preset seals the rest and lights it");
+            check(ctx, ctx.computeOnClient(mc -> working(mc).containsKey(WATER_MOVEMENT)), "the preset adds the stats that were missing");
+            check(ctx, ctx.computeOnClient(mc -> SealEntry.ofCeiling(0.05).equals(working(mc).get(MOVEMENT_SPEED))),
+                    "the preset keeps the movement speed seal already set");
+
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(2);
         }
@@ -196,6 +211,20 @@ public class SealingScreenClientTest implements FabricClientGameTest {
     }
 
     private static final Identifier MAX_HEALTH = Identifier.withDefaultNamespace("max_health");
+    private static final Identifier MOVEMENT_SPEED = Identifier.withDefaultNamespace("movement_speed");
+    private static final Identifier WATER_MOVEMENT = Identifier.withDefaultNamespace("water_movement_efficiency");
+
+    private static boolean lit(ClientGameTestContext ctx, AbstractWidget chip) {
+        return ctx.computeOnClient(mc -> {
+            try {
+                Field f = chip.getClass().getDeclaredField("lit");
+                f.setAccessible(true);
+                return f.getBoolean(chip);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException("The preset chip has no field lit", e);
+            }
+        });
+    }
 
     private static SealProfile clientProfile(ClientGameTestContext ctx) {
         return ctx.computeOnClient(mc -> {
