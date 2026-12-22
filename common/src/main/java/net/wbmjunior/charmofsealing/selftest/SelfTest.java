@@ -152,7 +152,7 @@ public final class SelfTest {
     }
 
     /** Waits this many ticks, then runs the action. Enforcement runs every tick, so 3 ticks is plenty. */
-    private void then(int delay, String name, Runnable action) {
+    void then(int delay, String name, Runnable action) {
         steps.add(new Step(delay, name, action));
     }
 
@@ -292,6 +292,7 @@ public final class SelfTest {
         then(3, "config: charm slot only, charm equipped", this::charmSlotEquippedCheck);
         then(0, "old data", this::legacyJoin);
         then(3, "old data moved", this::legacyCheck);
+        new EdgeCases(this, server).plan();
     }
 
     // ---- steps
@@ -538,7 +539,7 @@ public final class SelfTest {
 
     // ---- helpers
 
-    private ServerPlayer join(String name, Consumer<ServerPlayer> beforeJoin) {
+    ServerPlayer join(String name, Consumer<ServerPlayer> beforeJoin) {
         UUID uuid = UUID.nameUUIDFromBytes(("OfflinePlayer:" + name).getBytes(StandardCharsets.UTF_8));
         GameProfile profile = new GameProfile(uuid, name);
         CommonListenerCookie cookie = CommonListenerCookie.createInitial(profile, false);
@@ -552,6 +553,11 @@ public final class SelfTest {
         return player;
     }
 
+    /** The fake connection of the player who joined last. Everything sent to them can be read from it. */
+    EmbeddedChannel lastChannel() {
+        return channels.get(channels.size() - 1);
+    }
+
     private static ResourceLocation id(Holder<Attribute> attribute) {
         return AttributeIds.of(attribute);
     }
@@ -561,7 +567,7 @@ public final class SelfTest {
         return instance == null ? Double.NaN : instance.getValue();
     }
 
-    private void checkNear(String what, double actual, double expected) {
+    void checkNear(String what, double actual, double expected) {
         boolean ok = near(actual, expected);
         check(what, ok);
         if (!ok) CharmOfSealing.LOG.error("CHARM SELFTEST   expected {} but was {}", expected, actual);
@@ -571,7 +577,7 @@ public final class SelfTest {
         return Math.abs(a - b) < 1.0E-6;
     }
 
-    private void check(String what, boolean ok) {
+    void check(String what, boolean ok) {
         checks++;
         CharmOfSealing.LOG.info("CHARM SELFTEST {} {}", ok ? "ok  " : "FAIL", what);
         if (!ok) failures.add(what);
