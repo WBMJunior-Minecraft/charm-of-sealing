@@ -7,11 +7,13 @@ import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContex
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
+import net.minecraft.client.input.KeyEvent;
 import net.minecraft.client.input.MouseButtonEvent;
 import net.minecraft.client.input.MouseButtonInfo;
 import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
@@ -33,6 +35,7 @@ import java.util.Optional;
 public class SealingScreenClientTest implements FabricClientGameTest {
     private static final Logger LOG = LoggerFactory.getLogger("Charm of Sealing screen test");
     private static final int ROW_H = 14;
+    private static final int LEFT_CTRL = 64;
     private static final java.util.List<String> failures = new java.util.ArrayList<>();
 
     @Override
@@ -138,9 +141,130 @@ public class SealingScreenClientTest implements FabricClientGameTest {
 
             ctx.runOnClient(mc -> mc.gui.setScreen(null));
             ctx.waitTicks(2);
+            keyboard(ctx, world);
+            hiddenStats(ctx, world);
+            travel(ctx, world);
         }
         if (!failures.isEmpty()) throw new AssertionError("Charm of Sealing screen test failed: " + failures);
         LOG.info("CHARM CLIENTTEST PASSED");
+    }
+
+    /** Uses the screen from the keyboard only, with real key presses. */
+    private static void keyboard(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        open(ctx, world, null);
+        control(ctx, InputConstants.KEY_F);
+        check(ctx, "PICK".equals(field(ctx, "view").toString()), "Ctrl+F opens the stat picker");
+        if ("MAIN".equals(field(ctx, "view").toString())) ctx.runOnClient(mc -> call(mc, "openPicker"));
+        ctx.getInput().typeChars("luck");
+        ctx.waitTicks(2);
+        ctx.getInput().pressKey(InputConstants.KEY_RETURN);
+        ctx.waitTicks(2);
+        check(ctx, ctx.computeOnClient(mc -> working(mc).containsKey(LUCK)), "Enter in the search box adds the first stat found");
+        if ("PICK".equals(field(ctx, "view").toString())) {
+            ctx.runOnClient(mc -> {
+                working(mc).put(LUCK, SealEntry.ofCeiling(0.0));
+                call(mc, "showMain");
+            });
+        }
+        control(ctx, InputConstants.KEY_S);
+        ctx.waitTicks(5);
+        check(ctx, clientProfile(ctx).seals().containsKey(LUCK), "Ctrl+S saves the seals");
+
+        // Reopened, the list has the focus. Down selects the seal, Enter goes to its box, Escape leaves the box.
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        open(ctx, world, null);
+        ctx.getInput().pressKey(InputConstants.KEY_DOWN);
+        ctx.waitTicks(2);
+        check(ctx, field(ctx, "selected") != null, "the down arrow selects a seal in the list");
+        ctx.getInput().pressKey(InputConstants.KEY_RETURN);
+        ctx.waitTicks(2);
+        check(ctx, focused(ctx, "ceilingBox"), "Enter on a seal goes to its limit");
+        if (!focused(ctx, "ceilingBox")) {
+            if (ctx.computeOnClient(mc -> mc.gui.screen() == null)) open(ctx, world, null);
+            clickAt(ctx, widget(ctx, "sealList").getX() + 20, widget(ctx, "sealList").getY() + 1 + ROW_H / 2, "the first seal");
+        }
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitTicks(2);
+        check(ctx, focused(ctx, "sealList"), "Escape leaves the limit box");
+        if (!focused(ctx, "sealList")) ctx.runOnClient(mc -> mc.gui.screen().setFocused((GuiEventListener) fieldOf(mc, "sealList")));
+        int before = workingSize(ctx);
+        ctx.getInput().pressKey(InputConstants.KEY_DELETE);
+        ctx.waitTicks(2);
+        check(ctx, workingSize(ctx) == before - 1, "Delete removes the selected seal");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(2);
+        open(ctx, world, null);
+        ctx.getInput().pressKey(InputConstants.KEY_ESCAPE);
+        ctx.waitTicks(3);
+        check(ctx, ctx.computeOnClient(mc -> mc.gui.screen() == null), "Escape closes the screen");
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+    }
+
+    /** Attack damage is a stat the server never tells the client, so the screen needs help to show it. */
+    private static void hiddenStats(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        open(ctx, world, "effect give @a minecraft:strength 600 1");
+        double real = world.getServer().computeOnServer(server -> server.getPlayerList().getPlayers().get(0).getAttributeValue(Attributes.ATTACK_DAMAGE));
+        double shown = ctx.computeOnClient(mc -> {
+            try {
+                Object row = ((Map<?, ?>) fieldOf(mc, "byId")).get(Identifier.withDefaultNamespace("attack_damage"));
+                Method unsealed = SealingScreen.class.getDeclaredMethod("unsealed", row.getClass());
+                unsealed.setAccessible(true);
+                return (Double) unsealed.invoke(mc.gui.screen(), row);
+            } catch (ReflectiveOperationException e) {
+                throw new IllegalStateException(e);
+            }
+        });
+        LOG.info("CHARM CLIENTTEST attack damage: server {}, screen {}", real, shown);
+        check(ctx, Math.abs(real - shown) < 1.0E-6, "the screen shows the real attack damage (" + real + ", not " + shown + ")");
+        ctx.runOnClient(mc -> mc.gui.screen().onClose());
+        ctx.waitTicks(5);
+        double after = ctx.computeOnClient(mc -> mc.player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+        check(ctx, Math.abs(after - 1.0) < 1.0E-6, "closing the screen puts the client's own attack damage back (" + after + ")");
+    }
+
+    /** The wearer's own game must know about the seal after a portal and after dying, or they'd move at the wrong speed. */
+    private static void travel(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("gamerule keep_inventory true");
+        world.getServer().runOnServer(server -> CharmOfSealingItem.setProfile(server.getPlayerList().getPlayers().get(0).getMainHandItem(),
+                SealProfile.EMPTY.withSeals(Map.of(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05))).withActive(true)));
+        ctx.waitTicks(10);
+        checkClientSpeed(ctx, "the client knows the seal");
+        world.getServer().runCommand("execute in minecraft:the_nether run tp @a 0 120 0");
+        ctx.waitTicks(60);
+        checkClientSpeed(ctx, "the client knows the seal after going to the Nether");
+        world.getServer().runCommand("kill @a");
+        ctx.waitTicks(10);
+        ctx.runOnClient(mc -> {
+            mc.player.respawn();
+            mc.gui.setScreen(null);
+        });
+        ctx.waitTicks(60);
+        check(ctx, ctx.computeOnClient(mc -> mc.player.isAlive()), "the player respawned");
+        checkClientSpeed(ctx, "the client knows the seal after dying with keepInventory");
+    }
+
+    private static void checkClientSpeed(ClientGameTestContext ctx, String what) {
+        double speed = ctx.computeOnClient(mc -> mc.player.getAttributeValue(Attributes.MOVEMENT_SPEED));
+        check(ctx, Math.abs(speed - 0.05) < 1.0E-6, what + " (speed " + speed + ")");
+    }
+
+    private static void open(ClientGameTestContext ctx, TestSingleplayerContext world, String command) {
+        if (command != null) world.getServer().runCommand(command);
+        ctx.waitTicks(3);
+        world.getServer().runOnServer(server ->
+                CharmOfSealingItem.openMenu(server.getPlayerList().getPlayers().get(0), InteractionHand.MAIN_HAND));
+        ctx.waitForScreen(SealingScreen.class);
+        ctx.waitTicks(3);
+    }
+
+    private static void control(ClientGameTestContext ctx, int key) {
+        // The test API's key presses never carry Ctrl, so this one goes straight to the screen.
+        ctx.runOnClient(mc -> mc.gui.screen().keyPressed(new KeyEvent(key, 0, LEFT_CTRL, false)));
+        ctx.waitTicks(2);
+    }
+
+    private static boolean focused(ClientGameTestContext ctx, String widget) {
+        return ctx.computeOnClient(mc -> mc.gui.screen() instanceof SealingScreen screen && screen.getFocused() == fieldOf(mc, widget));
     }
 
     private static void clickCentre(ClientGameTestContext ctx, AbstractWidget w, String what) {
@@ -211,6 +335,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
     }
 
     private static final Identifier MAX_HEALTH = Identifier.withDefaultNamespace("max_health");
+    private static final Identifier LUCK = Identifier.withDefaultNamespace("luck");
     private static final Identifier MOVEMENT_SPEED = Identifier.withDefaultNamespace("movement_speed");
     private static final Identifier WATER_MOVEMENT = Identifier.withDefaultNamespace("water_movement_efficiency");
 
@@ -268,16 +393,18 @@ public class SealingScreenClientTest implements FabricClientGameTest {
     }
 
     private static Object field(ClientGameTestContext ctx, String name) {
-        return ctx.computeOnClient(mc -> {
-            Screen screen = mc.gui.screen();
-            if (!(screen instanceof SealingScreen)) throw new AssertionError("The charm's screen isn't open: " + screen);
-            try {
-                Field f = SealingScreen.class.getDeclaredField(name);
-                f.setAccessible(true);
-                return f.get(screen);
-            } catch (ReflectiveOperationException e) {
-                throw new IllegalStateException("The screen has no field " + name, e);
-            }
-        });
+        return ctx.computeOnClient(mc -> fieldOf(mc, name));
+    }
+
+    private static Object fieldOf(net.minecraft.client.Minecraft mc, String name) {
+        Screen screen = mc.gui.screen();
+        if (!(screen instanceof SealingScreen)) throw new AssertionError("The charm's screen isn't open: " + screen);
+        try {
+            Field f = SealingScreen.class.getDeclaredField(name);
+            f.setAccessible(true);
+            return f.get(screen);
+        } catch (ReflectiveOperationException e) {
+            throw new IllegalStateException("The screen has no field " + name, e);
+        }
     }
 }

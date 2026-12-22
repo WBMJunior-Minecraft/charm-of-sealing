@@ -14,6 +14,8 @@ import java.util.Optional;
  */
 public record SealEntry(Optional<Double> ceiling, Optional<Double> floor, Optional<Double> ratio) {
     public static final SealEntry EMPTY = new SealEntry(Optional.empty(), Optional.empty(), Optional.empty());
+    /** Values closer than this count as equal. */
+    public static final double EPSILON = 1.0E-9;
     public static final double MIN_RATIO = 0.01;
     public static final double MAX_RATIO = 1.0;
     public static final Codec<SealEntry> CODEC = RecordCodecBuilder.create(i -> i.group(
@@ -75,6 +77,17 @@ public record SealEntry(Optional<Double> ceiling, Optional<Double> floor, Option
     private static Optional<Double> higher(Optional<Double> a, Optional<Double> b) {
         if (a.isEmpty()) return b;
         return b.isEmpty() ? a : Optional.of(Math.max(a.get(), b.get()));
+    }
+
+    /**
+     * Where this seal moves an attribute whose value without the charm is {@code unsealed}, or empty when the
+     * value is already within the limits. A floor above the ceiling only lifts the value as far as the ceiling.
+     */
+    public Optional<Double> target(double unsealed) {
+        Optional<Double> cap = effectiveCeiling(unsealed);
+        if (cap.isPresent() && unsealed > cap.get() + EPSILON) return cap;
+        Optional<Double> lift = floor.map(f -> cap.isPresent() ? Math.min(f, cap.get()) : f);
+        return lift.isPresent() && unsealed < lift.get() - EPSILON ? lift : Optional.empty();
     }
 
     /** The lowest ceiling that applies to an attribute whose value without the charm is {@code unsealed}. */
