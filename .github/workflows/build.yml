@@ -161,6 +161,8 @@ jobs:
           SDL_VIDEO_FORCE_EGL: "1"
           # Without this SDL quietly runs without a window when an X library is missing, and nothing can be clicked.
           SDL_VIDEO_DRIVER: x11
+          # In a UTF-8 locale xdotool can't match the title that SDL gives the window.
+          LC_ALL: C
         run: |
           mkdir -p neoforge/runs/clienttest
           printf 'onboardAccessibility:false\npauseOnLostFocus:false\nguiScale:2\ntutorialStep:none\nnarrator:0\n' > neoforge/runs/clienttest/options.txt
