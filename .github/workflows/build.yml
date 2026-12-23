@@ -136,3 +136,43 @@ jobs:
             fabric/build/run/**/screenshots/**
             fabric/run/**/screenshots/**
             fabric/runs/**/screenshots/**
+
+  neoforge-client-test:
+    # Starts a real NeoForge client on every version, opens the charm's screen and uses it with real clicks and
+    # key presses. The server self-test never loads the client half of the mod, so this is what catches a NeoForge
+    # jar that players can't start. Curios is installed where it has a build, to try the charm slot.
+    strategy:
+      fail-fast: false
+      matrix:
+        mc: ["26.1.2", "26.2", "26.3", "26.4"]
+    name: NeoForge client test (${{ matrix.mc }})
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v4
+      - name: Install a virtual display
+        run: sudo apt-get update -q && sudo apt-get install -y -q xvfb xdotool imagemagick x11-utils libgl1-mesa-dri libegl1 libegl-mesa0 libxcursor1 libxi6 libxrandr2 libxss1 libxfixes3 libxext6 libxkbcommon0
+      - name: Run the client test
+        env:
+          SDL_VIDEO_FORCE_EGL: "1"
+          # Without this SDL quietly runs without a window when an X library is missing, and nothing can be clicked.
+          SDL_VIDEO_DRIVER: x11
+          # In a UTF-8 locale xdotool can't match the title that SDL gives the window.
+          LC_ALL: C
+        run: |
+          mkdir -p neoforge/runs/clienttest
+          printf 'onboardAccessibility:false\npauseOnLostFocus:false\nguiScale:2\ntutorialStep:none\nnarrator:0\n' > neoforge/runs/clienttest/options.txt
+          timeout 480 xvfb-run -a -s "-screen 0 1280x720x24" ./gradlew :neoforge:runClientTest -Pmc=${{ matrix.mc }} --stacktrace --console=plain > client-test.log 2>&1 || true
+          grep "CHARM CLIENTTEST" client-test.log || tail -n 200 client-test.log
+          grep -q "CHARM CLIENTTEST PASSED" client-test.log || { grep -E "graphics|Vulkan|SDL" client-test.log; tail -n 80 client-test.log; echo "::error::The NeoForge client test didn't pass"; exit 1; }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: neoforge-client-test-${{ matrix.mc }}
+          path: |
+            client-test.log
+            neoforge/runs/clienttest/*.png

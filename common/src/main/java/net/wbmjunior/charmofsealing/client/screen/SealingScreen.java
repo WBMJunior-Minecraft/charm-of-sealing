@@ -410,6 +410,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     }
 
     private void openPicker() {
+        // A new search each time: typing would otherwise add to the last one and find nothing.
+        search.setValue("");
         view = View.PICK;
         confirmingClose = false;
         applyView();

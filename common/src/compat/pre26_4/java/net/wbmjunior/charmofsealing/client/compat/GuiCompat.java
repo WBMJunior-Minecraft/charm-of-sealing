@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.client.compat;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.input.MouseButtonEvent;
 
@@ -19,8 +20,8 @@ public final class GuiCompat {
         return widget.isHoveredOrFocused();
     }
 
-    /** Whether a click is the left mouse button. GLFW's numbering, where the left button is 0. */
+    /** Whether a click is the left mouse button, which is 0 up to 26.2 and 1 from 26.3 on. */
     public static boolean isLeftClick(MouseButtonEvent event) {
-        return event.button() == 0;
+        return event.button() == InputConstants.MOUSE_BUTTON_LEFT;
     }
 }
