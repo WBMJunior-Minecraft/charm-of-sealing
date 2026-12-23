@@ -84,7 +84,12 @@ public final class NeoForgeScreenTest {
                 if (!(s instanceof TitleScreen)) { shot("0-first-screen"); ClientCompat.setScreen(mc, new TitleScreen()); return; }
                 // The window can take a moment to show up.
                 window = sh("xdotool", "search", "--onlyvisible", "--name", "Minecraft").lines().findFirst().orElse(null);
-                if (window == null) { wait = 20; stuck += 20; return; }
+                if (window == null) {
+                    if (ticks % 200 < 21) LOG.info("CHARM CLIENTTEST no window yet among:\n{}", sh("xwininfo", "-root", "-tree"));
+                    wait = 20;
+                    stuck += 20;
+                    return;
+                }
                 sh("xdotool", "windowfocus", window);
                 ClientCompat.createWorld(mc, s);
                 next(20);
