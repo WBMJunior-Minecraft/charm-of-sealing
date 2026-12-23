@@ -11,6 +11,8 @@ import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.neoforged.api.distmarker.Dist;
 import net.neoforged.fml.ModList;
+import net.neoforged.fml.ModLoader;
+import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
 import net.neoforged.neoforge.common.NeoForge;
@@ -42,6 +44,7 @@ public final class NeoForgeScreenTest {
     private final List<String> failures = new ArrayList<>();
     private int step, wait, ticks, stuck, passed;
     private String window;
+    private boolean started;
 
     public NeoForgeScreenTest() { NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick(Minecraft.getInstance())); }
 
@@ -68,11 +71,20 @@ public final class NeoForgeScreenTest {
         switch (step) {
             case 0 -> {
                 if (ClientCompat.overlay(mc) != null || s == null) return;
-                LOG.info("CHARM CLIENTTEST Minecraft {}, NeoForge {}, Charm of Sealing {} from {}", v("minecraft"), v("neoforge"), v("charmofsealing"),
-                        ModList.get().getModFileById("charmofsealing").getFile().getFilePath());
-                check(s instanceof TitleScreen, "the first screen is the title screen, with no loading warnings (" + s.getClass().getSimpleName() + ")");
+                if (!started) {
+                    LOG.info("CHARM CLIENTTEST Minecraft {}, NeoForge {}, Charm of Sealing {} from {}", v("minecraft"), v("neoforge"), v("charmofsealing"),
+                            ModList.get().getModFileById("charmofsealing").getFile().getFilePath());
+                    // Another mod's warning (Curios has one) also puts a screen before the title screen; only this mod's count.
+                    List<ModLoadingIssue> issues = ModLoader.getLoadingIssues();
+                    issues.forEach(i -> LOG.info("CHARM CLIENTTEST loading issue: {}", i));
+                    check(issues.stream().noneMatch(i -> i.affectedMod() != null && i.affectedMod().getModId().equals("charmofsealing")),
+                            "the mod loads without errors or warnings");
+                }
+                started = true;
                 if (!(s instanceof TitleScreen)) { shot("0-first-screen"); ClientCompat.setScreen(mc, new TitleScreen()); return; }
-                window = sh("xdotool", "search", "--onlyvisible", "--name", "Minecraft").lines().findFirst().orElseThrow();
+                // The window can take a moment to show up.
+                window = sh("xdotool", "search", "--onlyvisible", "--name", "Minecraft").lines().findFirst().orElse(null);
+                if (window == null) { wait = 10; return; }
                 sh("xdotool", "windowfocus", window);
                 ClientCompat.createWorld(mc, s);
                 next(20);
