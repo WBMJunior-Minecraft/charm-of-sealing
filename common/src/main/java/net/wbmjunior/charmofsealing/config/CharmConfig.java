@@ -2,6 +2,8 @@ package net.wbmjunior.charmofsealing.config;
 
 import com.google.gson.Gson;
 import com.google.gson.GsonBuilder;
+import com.google.gson.JsonElement;
+import com.google.gson.JsonObject;
 import com.google.gson.JsonParseException;
 import net.minecraft.resources.Identifier;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
@@ -17,6 +19,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Locale;
+import java.util.Map;
 import java.util.Set;
 
 /**
@@ -37,7 +40,10 @@ public final class CharmConfig {
     private static Path file;
     private static volatile CharmConfig current = new CharmConfig();
 
-    // The fields below are the file's contents. Gson fills them in and leaves the defaults for missing ones.
+    /** What was wrong with the file these settings were read from. Not part of the file. */
+    private final transient List<String> problems = new ArrayList<>();
+
+    // The fields below are the file's contents, with their defaults. Reading the file fills them in one by one.
     /**
      * Where a switched-on charm works. "anywhere": anywhere in the inventory, the off hand or a Curios charm
      * slot. "charm_slot": only in the Curios charm slot; without Curios, only in the off hand.
@@ -122,7 +128,6 @@ public final class CharmConfig {
 
     /** Puts back defaults for missing values and reports values it doesn't know. */
     private String fix() {
-        List<String> problems = new ArrayList<>();
         if (client == null) client = new Client();
         if (unsealableStats == null) unsealableStats = new ArrayList<>();
         String where = charmWorksFrom == null ? "" : charmWorksFrom.trim().toLowerCase(Locale.ROOT);
@@ -153,12 +158,66 @@ public final class CharmConfig {
     private static CharmConfig read() {
         if (file == null || !Files.exists(file)) return new CharmConfig();
         try (Reader reader = Files.newBufferedReader(file, StandardCharsets.UTF_8)) {
-            CharmConfig value = GSON.fromJson(reader, CharmConfig.class);
-            return value == null ? new CharmConfig() : value;
+            JsonObject json = GSON.fromJson(reader, JsonObject.class);
+            CharmConfig config = new CharmConfig();
+            if (json != null) config.fill(json);
+            return config;
         } catch (IOException | JsonParseException e) {
             CharmOfSealing.LOG.error("Could not read {}", file, e);
             return null;
         }
+    }
+
+    /**
+     * Takes the settings from the file one by one, so one wrong value doesn't cost the others. What isn't
+     * understood is noted, which also keeps the file from being written over.
+     */
+    private void fill(JsonObject json) {
+        for (Map.Entry<String, JsonElement> setting : json.entrySet()) {
+            JsonElement value = setting.getValue();
+            if (value.isJsonNull()) continue;
+            switch (setting.getKey()) {
+                case "charmWorksFrom" -> {
+                    if (isString(value)) charmWorksFrom = value.getAsString();
+                    else problems.add("charmWorksFrom must be \"anywhere\" or \"charm_slot\", not " + value);
+                }
+                case "allowFloors" -> allowFloors = bool("allowFloors", value, allowFloors);
+                case "unsealableStats" -> {
+                    if (!value.isJsonArray()) {
+                        problems.add("unsealableStats must be a list like [\"minecraft:max_health\"], not " + value);
+                        continue;
+                    }
+                    for (JsonElement stat : value.getAsJsonArray()) {
+                        if (isString(stat)) unsealableStats.add(stat.getAsString());
+                        else if (!stat.isJsonNull()) problems.add(stat + " in unsealableStats isn't a stat id");
+                    }
+                }
+                case "client" -> {
+                    if (!value.isJsonObject()) {
+                        problems.add("client must be a group like {\"showStatIds\": false}, not " + value);
+                        continue;
+                    }
+                    for (Map.Entry<String, JsonElement> inner : value.getAsJsonObject().entrySet()) {
+                        if (inner.getValue().isJsonNull()) continue;
+                        if (inner.getKey().equals("showStatIds")) client.showStatIds = bool("showStatIds", inner.getValue(), client.showStatIds);
+                        else problems.add("there's no setting called \"" + inner.getKey() + "\" in client");
+                    }
+                }
+                default -> problems.add("there's no setting called \"" + setting.getKey() + "\"");
+            }
+        }
+    }
+
+    private boolean bool(String name, JsonElement value, boolean fallback) {
+        String text = value.isJsonPrimitive() ? value.getAsString().trim().toLowerCase(Locale.ROOT) : "";
+        if (text.equals("true")) return true;
+        if (text.equals("false")) return false;
+        problems.add(name + " must be true or false, not " + value);
+        return fallback;
+    }
+
+    private static boolean isString(JsonElement value) {
+        return value.isJsonPrimitive() && value.getAsJsonPrimitive().isString();
     }
 
     /** Writes through a temp file, so a crash can't leave half a file. */

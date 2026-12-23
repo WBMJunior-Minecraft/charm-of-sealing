@@ -23,7 +23,7 @@ Hovering the charm in your inventory shows whether it's on and what it seals, li
 
 ## What it can seal
 
-- **Any number stat the game or a mod gives players**: movement, sneaking, swimming and flying speed, jump strength, step height, gravity, size, reach, attack damage and speed, knockback, armor, health, absorption, mining speed, oxygen, fall damage, luck, and stats from other mods (Apothic Attributes, NeoForge and others). Each can get a ceiling, or a percentage of its normal value, so it follows your gear.
+- **Any number stat the game or a mod gives players**: movement, sneaking and swimming speed, jump strength, step height, gravity, size, reach, attack damage and speed, knockback, armor, health, absorption, mining speed, oxygen, fall damage, luck, and stats from other mods (Apothic Attributes, NeoForge and others). Each can get a ceiling, or a percentage of its normal value, so it follows your gear.
 - **On/off abilities** such as creative flight or elytra-style gliding from mods. These can be blocked.
 - **Five presets** that cover whole abilities, including potion effects a single stat can't reach:
   - **Swimming**: swim efficiency, swim speed and movement speed, and blocks Dolphin's Grace and Conduit Power.
@@ -52,7 +52,7 @@ The first time the game starts it writes `config/charmofsealing.json` with every
 - `unsealableStats`: stat ids nobody may seal, like `["minecraft:max_health", "minecraft:scale"]`. A missing namespace means `minecraft:`. They're hidden from the charm's screen, dropped when a charm is saved, and existing seals on them stop applying.
 - `client.showStatIds`: show ids like `minecraft:movement_speed` next to stat names in the charm's screen. This one only changes the screen on the machine that reads it.
 
-The server enforces its settings and sends them to players, so the screen shows the same rules. Operators (permission level 3) can run `/charmofsealing reload` to reread the file without a restart. A value it doesn't understand is reported and reset to its default; if the file isn't valid JSON it's left untouched and the previous settings stay in use.
+The server enforces its settings and sends them to players, so the screen shows the same rules. Operators (permission level 3) can run `/charmofsealing reload` to reread the file without a restart. A setting it doesn't understand is named and its default is used, and the file is left as it is so you can fix it. If the file isn't valid JSON, the previous settings stay in use.
 
 ## About this source
 
@@ -64,7 +64,7 @@ Every build starts a test server on both loaders that runs an in-game self-test:
 
 ## Supported versions
 
-Minecraft 26.1.x, 26.2, 26.3 and 26.4, each on Fabric (with Fabric API) and NeoForge. Curios is optional on NeoForge for 26.1.x to 26.3; there is no Curios build for 26.4 yet, so there the charm works from your inventory and off hand. Apothic Attributes is optional on NeoForge; its attributes show up when it's installed (it has a build for 26.1.x so far).
+Minecraft 26.1.x, 26.2, 26.3, 26.4 and 26.4.1, each on Fabric (with Fabric API) and NeoForge (26.4.0.16-beta or newer for 26.4). Builds for Minecraft 1.21.1 come from the [`1.21.1` branch](https://github.com/WBMJunior-Minecraft/charm-of-sealing/tree/1.21.1). Curios is optional on NeoForge for 26.1.x to 26.3; there is no Curios build for 26.4 yet, so there the charm works from your inventory and off hand. Apothic Attributes is optional on NeoForge; its attributes show up when it's installed (it has a build for 26.1.x so far).
 
 ## Building
 

@@ -8,6 +8,8 @@ modId = "${mod_id}"
 version = "${version}"
 displayName = "${mod_name}"
 displayURL = "https://modrinth.com/mod/charm-of-sealing"
+# Newer NeoForge reads iconFile and warns about logoFile on its own; older NeoForge only knows logoFile.
+iconFile = "${mod_id}.png"
 logoFile = "${mod_id}.png"
 credits = "${credits}"
 authors = "${mod_author}, ${mod_coauthor}"

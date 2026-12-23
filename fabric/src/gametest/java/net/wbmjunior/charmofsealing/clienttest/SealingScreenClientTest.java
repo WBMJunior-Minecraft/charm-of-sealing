@@ -5,6 +5,7 @@ import net.fabricmc.fabric.api.client.gametest.v1.FabricClientGameTest;
 import net.fabricmc.fabric.api.client.gametest.v1.context.ClientGameTestContext;
 import net.fabricmc.fabric.api.client.gametest.v1.context.TestSingleplayerContext;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.components.events.GuiEventListener;
 import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.client.input.KeyEvent;
@@ -166,6 +167,10 @@ public class SealingScreenClientTest implements FabricClientGameTest {
                 call(mc, "showMain");
             });
         }
+        ctx.runOnClient(mc -> call(mc, "openPicker"));
+        ctx.waitTicks(2);
+        check(ctx, ctx.computeOnClient(mc -> ((EditBox) fieldOf(mc, "search")).getValue()).isEmpty(), "the search box is empty when the picker opens again");
+        ctx.runOnClient(mc -> call(mc, "showMain"));
         control(ctx, InputConstants.KEY_S);
         ctx.waitTicks(5);
         check(ctx, clientProfile(ctx).seals().containsKey(LUCK), "Ctrl+S saves the seals");
