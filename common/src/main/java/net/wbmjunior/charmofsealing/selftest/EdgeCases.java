@@ -215,7 +215,7 @@ final class EdgeCases {
             inUse.charmWorksFrom = CharmConfig.WORKS_CHARM_SLOT;
             for (String damaged : List.of(
                     "{\n  \"charmWorksFrom\": \"charm_slot\",\n  \"unsealableStats\": [\"minecraft:max_hea",
-                    "[1, 2]", "{\"unsealableStats\": 5}", "\u0000\u0000\u0000\u0000")) {
+                    "[1, 2]", "\u0000\u0000\u0000\u0000")) {
                 CharmConfig.setForTest(inUse);
                 Files.writeString(file, damaged);
                 String problem = CharmConfig.reload();
@@ -229,6 +229,22 @@ final class EdgeCases {
             String problem = CharmConfig.reload();
             test.check("a config value with a typo is reported and not deleted from the file", problem != null && Files.readString(file).equals(typo));
             test.check("and the values without a typo count", !SealRules.server().canSeal(id(Attributes.LUCK)));
+            // The wrong kind of value, or a setting that doesn't exist: named in the report, and the rest of the file counts.
+            for (String[] wrong : new String[][] {
+                    {"allowFloors", "\"allowFloors\": \"yes\""}, {"allowFloors", "\"allowFloors\": 1"},
+                    {"unsealableStats", "\"unsealableStats\": \"minecraft:luck\""}, {"unsealableStats", "\"unsealableStats\": [[\"minecraft:luck\"]]"},
+                    {"charmWorksFrom", "\"charmWorksFrom\": [\"charm_slot\"]"}, {"client", "\"client\": true"},
+                    {"showStatIds", "\"client\": {\"showStatIds\": \"on\"}"}, {"showstatids", "\"client\": {\"showstatids\": true}"},
+                    {"allowfloors", "\"allowfloors\": true"}}) {
+                String text = "{" + wrong[1] + ", \"" + (wrong[0].equals("unsealableStats") ? "allowFloors\": true}" : "unsealableStats\": [\"minecraft:armor\"]}");
+                CharmConfig.setForTest(new CharmConfig());
+                Files.writeString(file, text);
+                String report = CharmConfig.reload();
+                test.check("a wrong setting is named and not deleted from the file: " + text + " (" + report + ")",
+                        report != null && report.contains(wrong[0]) && Files.readString(file).equals(text));
+                test.check("and the rest of the file counts", wrong[0].equals("unsealableStats")
+                        ? CharmConfig.get().allowFloors : !SealRules.server().canSeal(id(Attributes.ARMOR)));
+            }
         } catch (IOException e) {
             test.check("the config file can be read and written: " + e, false);
         } finally {

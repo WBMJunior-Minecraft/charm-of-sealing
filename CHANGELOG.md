@@ -9,7 +9,9 @@
 - A floor on a stat that is zero gives the floor you set, also when something else multiplies the stat.
 - A floor above the ceiling, on one charm or across two, no longer lifts a stat past the ceiling.
 - A charm edited by hand or made by a command can no longer raise a stat with a negative percentage, or stop its owner from joining by holding more than 512 seals.
-- `/charmofsealing reload` and starting the game no longer delete a mistyped value from the config file. It's reported and left there for you to fix.
+- The search box in "Add a seal" is empty each time you open it. Before, it kept your last search, so typing a new one found nothing.
+- `/charmofsealing reload` and starting the game no longer delete a mistyped setting from the config file. It's named and left there for you to fix, and the rest of the file still counts. Before, one wrong kind of value, like `"unsealableStats": "minecraft:luck"`, threw out every setting.
+- On NeoForge it needs 21.1.60 or newer, and the game now says so when yours is older.
 
 ## 3.0.1
 

@@ -3,6 +3,15 @@ plugins {
     id 'net.neoforged.moddev'
 }
 
+// A real-client test of the charm's screen: ./gradlew :neoforge:runClientTest, which needs a display and xdotool.
+// It lives in its own source set, so it never ships in the mod's jar.
+sourceSets {
+    clienttest {
+        compileClasspath += sourceSets.main.compileClasspath + sourceSets.main.output
+        runtimeClasspath += sourceSets.main.runtimeClasspath + sourceSets.main.output
+    }
+}
+
 neoForge {
     version = neoforge_version
     // Automatically enable neoforge AccessTransformers if the file exists
@@ -10,8 +19,17 @@ neoForge {
     if (at.exists()) {
         accessTransformers.from(at.absolutePath)
     }
+    mods {
+        "${mod_id}" {
+            sourceSet sourceSets.main
+        }
+        "${mod_id}_clienttest" {
+            sourceSet sourceSets.clienttest
+        }
+    }
     runs {
         configureEach {
+            loadedMods = [mods."${mod_id}"]
             systemProperty('neoforge.enabledGameTestNamespaces', mod_id)
             ideName = "NeoForge ${it.name.capitalize()} (${project.path})" // Unify the run config names with fabric
         }
@@ -19,15 +37,16 @@ neoForge {
             client()
             gameDirectory = this.mkdir(this.file('runs/client'))
         }
+        clientTest {
+            client()
+            gameDirectory = this.mkdir(this.file('runs/clienttest'))
+            sourceSet = sourceSets.clienttest
+            loadedMods = [mods."${mod_id}", mods."${mod_id}_clienttest"]
+        }
         server {
             server()
             this.file('runs/server').createParentDirectories()
             gameDirectory = this.mkdir(this.file('runs/server'))
-        }
-    }
-    mods {
-        "${mod_id}" {
-            sourceSet sourceSets.main
         }
     }
 }
