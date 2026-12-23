@@ -5,10 +5,12 @@ import net.minecraft.network.codec.ByteBufCodecs;
 import net.minecraft.network.codec.StreamCodec;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.player.Player;
+import net.wbmjunior.charmofsealing.data.AttributeIds;
 
 import java.util.LinkedHashSet;
 import java.util.List;
 import java.util.Set;
+import java.util.stream.Collectors;
 
 /**
  * The server's rules for charms: where a charm works, whether floors may be set, and which stats can't
@@ -20,14 +22,15 @@ public record SealRules(boolean charmSlotOnly, boolean allowFloors, Set<Identifi
     public static final StreamCodec<ByteBuf, SealRules> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, SealRules::charmSlotOnly,
             ByteBufCodecs.BOOL, SealRules::allowFloors,
-            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list(1024)), r -> List.<Identifier>copyOf(r.unsealable()),
+            Identifier.STREAM_CODEC.apply(ByteBufCodecs.list()), r -> List.<Identifier>copyOf(r.unsealable()),
             (slot, floors, ids) -> new SealRules(slot, floors, new LinkedHashSet<>(ids)));
 
     /** The copy the server last sent to this client. Only the client reads it. */
     private static volatile SealRules client = DEFAULT;
 
     public SealRules {
-        unsealable = Set.copyOf(unsealable);
+        // A config from before 1.21.2 may name stats the old way, like minecraft:generic.max_health.
+        unsealable = unsealable.stream().map(AttributeIds::upgrade).collect(Collectors.toUnmodifiableSet());
     }
 
     /** The rules the server enforces, from its config file. */

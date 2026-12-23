@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
@@ -12,7 +13,6 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.network.chat.MutableComponent;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.entity.ai.attributes.AttributeInstance;
-import net.minecraft.world.entity.ai.attributes.AttributeModifier;
 import net.minecraft.world.entity.player.Inventory;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.client.compat.CompatScreen;
@@ -75,19 +75,19 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private static final int COL_DOCK = 0xFF141414;
     private static final int COL_CONFIRM = 0xFFC04040;
     private static final int[] TICKS = {0xFF5A9BD4, 0xFFC85050, 0xFF5AB46E, 0xFFE0A03A, 0xFFD9D96F, 0xFF9A6FD9, 0xFF7A7A7A};
-    private static final double EPS = 1.0E-9;
     private static final int PAD = 8;
     private static final int MIN_W = 236;
     private static final int MAX_W = 360;
     private static final int FLASH_TICKS = 70;
-    private static final int KEY_ESC = 256;
-    private static final int KEY_ENTER = 257;
-    private static final int KEY_TAB = 258;
-    private static final int KEY_DELETE = 261;
-    private static final int KEY_DOWN = 264;
-    private static final int KEY_KP_ENTER = 335;
-    private static final int KEY_F = 70;
-    private static final int KEY_S = 83;
+    // Named, never numbered: 26.3 changed the numbers behind every key.
+    private static final int KEY_ESC = InputConstants.KEY_ESCAPE;
+    private static final int KEY_ENTER = InputConstants.KEY_RETURN;
+    private static final int KEY_TAB = InputConstants.KEY_TAB;
+    private static final int KEY_DELETE = InputConstants.KEY_DELETE;
+    private static final int KEY_DOWN = InputConstants.KEY_DOWN;
+    private static final int KEY_KP_ENTER = InputConstants.KEY_NUMPADENTER;
+    private static final int KEY_F = InputConstants.KEY_F;
+    private static final int KEY_S = InputConstants.KEY_S;
 
     private final SealingMenu menu;
     private SealRules rules = SealRules.DEFAULT;
@@ -718,15 +718,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     /** The stat's value without this charm's seal. */
     double unsealed(Row row) {
         AttributeInstance inst = minecraft.player.getAttribute(row.entry.holder());
-        if (inst == null) return 0.0;
-        Identifier ours = SealingEnforcer.modifierIdFor(row.entry.id());
-        if (!inst.hasModifier(ours)) return inst.getValue();
-        AttributeInstance scratch = new AttributeInstance(row.entry.holder(), i -> {});
-        scratch.setBaseValue(inst.getBaseValue());
-        for (AttributeModifier m : inst.getModifiers()) {
-            if (!m.id().equals(ours)) scratch.addTransientModifier(m);
-        }
-        return scratch.getValue();
+        return inst == null ? 0.0 : SealingEnforcer.withoutSeal(inst, row.entry.id()).getValue();
     }
 
     /** Whether the seal changes the stat right now: the charm is on and the value is past the limit. */
@@ -736,11 +728,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
 
     /** The value the seal pulls the stat to, if it's past the limit now. */
     private Optional<Double> target(Row row, SealEntry seal) {
-        double u = unsealed(row);
-        Optional<Double> cap = seal.effectiveCeiling(u);
-        if (cap.isPresent() && u > cap.get() + EPS) return cap;
-        if (seal.floor().isPresent() && u < seal.floor().get() - EPS) return seal.floor();
-        return Optional.empty();
+        return seal.target(unsealed(row));
     }
 
     private static double round6(double v) {

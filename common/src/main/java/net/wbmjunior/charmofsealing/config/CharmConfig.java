@@ -64,7 +64,7 @@ public final class CharmConfig {
         reload();
     }
 
-    /** Rereads the file, fills in anything missing and writes it back. Returns a problem to report, or null. */
+    /** Rereads the file, fills in anything missing and, if all of it made sense, writes it back. Returns a problem to report, or null. */
     public static String reload() {
         if (file == null) return "The config folder isn't known yet";
         CharmConfig loaded = read();
@@ -74,7 +74,8 @@ public final class CharmConfig {
         }
         String problem = loaded.fix();
         current = loaded;
-        write(loaded);
+        // With a typo in a value, leave the file alone too: writing it back would delete what was typed.
+        if (problem == null) write(loaded);
         return problem;
     }
 

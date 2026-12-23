@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.client.screen;
 
+import com.mojang.blaze3d.platform.InputConstants;
 import net.minecraft.client.gui.GuiGraphicsExtractor;
 import net.minecraft.client.gui.narration.NarratedElementType;
 import net.minecraft.client.gui.narration.NarrationElementOutput;
@@ -22,14 +23,15 @@ final class AttributeList extends CompatWidget {
     static final int ITEM_H = 14;
     private static final int BAR_W = 4;
     private static final int BAR_GUTTER = 7;
-    private static final int KEY_ENTER = 257;
-    private static final int KEY_KP_ENTER = 335;
-    private static final int KEY_DOWN = 264;
-    private static final int KEY_UP = 265;
-    private static final int KEY_PAGE_UP = 266;
-    private static final int KEY_PAGE_DOWN = 267;
-    private static final int KEY_HOME = 268;
-    private static final int KEY_END = 269;
+    // Named, never numbered: 26.3 changed the numbers behind every key.
+    private static final int KEY_ENTER = InputConstants.KEY_RETURN;
+    private static final int KEY_KP_ENTER = InputConstants.KEY_NUMPADENTER;
+    private static final int KEY_DOWN = InputConstants.KEY_DOWN;
+    private static final int KEY_UP = InputConstants.KEY_UP;
+    private static final int KEY_PAGE_UP = InputConstants.KEY_PAGEUP;
+    private static final int KEY_PAGE_DOWN = InputConstants.KEY_PAGEDOWN;
+    private static final int KEY_HOME = InputConstants.KEY_HOME;
+    private static final int KEY_END = InputConstants.KEY_END;
 
     /** What the screen does for the list. */
     interface Owner {

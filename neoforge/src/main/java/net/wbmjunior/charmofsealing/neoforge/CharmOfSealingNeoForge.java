@@ -1,5 +1,6 @@
 package net.wbmjunior.charmofsealing.neoforge;
 
+import net.minecraft.network.protocol.configuration.ServerConfigurationPacketListener;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.item.CreativeModeTabs;
 import net.neoforged.bus.api.IEventBus;
@@ -12,6 +13,7 @@ import net.neoforged.neoforge.event.entity.player.PlayerEvent;
 import net.neoforged.neoforge.event.server.ServerStartedEvent;
 import net.neoforged.neoforge.event.tick.ServerTickEvent;
 import net.neoforged.neoforge.network.event.RegisterPayloadHandlersEvent;
+import net.neoforged.neoforge.network.ConfigSync;
 import net.neoforged.neoforge.network.registration.NetworkRegistry;
 import net.neoforged.neoforge.network.registration.PayloadRegistrar;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
@@ -21,6 +23,8 @@ import net.wbmjunior.charmofsealing.network.SealRulesPayload;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
 import net.wbmjunior.charmofsealing.network.UpdateSealsPayload;
 import net.wbmjunior.charmofsealing.selftest.SelfTest;
+
+import java.lang.reflect.Proxy;
 
 /** NeoForge entry point. It registers the content and forwards loader events to the shared code. */
 @Mod(CharmOfSealing.MOD_ID)
@@ -33,7 +37,13 @@ public final class CharmOfSealingNeoForge {
         CharmOfSealing.init(new NeoForgePlatform());
         CuriosAccess.init();
         // Fake players in the self-test need NeoForge's network setup to receive packets.
-        SelfTest.selfTestConnection = NetworkRegistry::configureMockConnection;
+        SelfTest.selfTestConnection = connection -> {
+            NetworkRegistry.configureMockConnection(connection);
+            // A player who respawned is a plain ServerPlayer, and NeoForge then insists that their login synced configs.
+            ConfigSync.syncAllConfigs((ServerConfigurationPacketListener) Proxy.newProxyInstance(CharmOfSealingNeoForge.class.getClassLoader(),
+                    new Class<?>[] {ServerConfigurationPacketListener.class},
+                    (self, method, args) -> method.getName().equals("getConnection") ? connection : null));
+        };
 
         modBus.addListener(RegisterPayloadHandlersEvent.class, CharmOfSealingNeoForge::registerPayloads);
         modBus.addListener(BuildCreativeModeTabContentsEvent.class, event -> {

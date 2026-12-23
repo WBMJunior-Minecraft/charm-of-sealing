@@ -19,13 +19,14 @@ import java.util.Optional;
  */
 public record SealProfile(Map<Identifier, SealEntry> seals, boolean active) {
     public static final SealProfile EMPTY = new SealProfile(Map.of(), false);
+    /** The most seals a player may save at once. A charm made by a command can hold more and must still reach its owner. */
     public static final int MAX_SEALS = 512;
     public static final Codec<SealProfile> CODEC = RecordCodecBuilder.create(i -> i.group(
             Codec.unboundedMap(Identifier.CODEC, SealEntry.CODEC).fieldOf("seals").forGetter(SealProfile::seals),
             Codec.BOOL.optionalFieldOf("active", false).forGetter(SealProfile::active)
     ).apply(i, (seals, active) -> new SealProfile(AttributeIds.upgradeKeys(seals), active)));
     public static final StreamCodec<ByteBuf, SealProfile> STREAM_CODEC = StreamCodec.composite(
-            ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, SealEntry.STREAM_CODEC, MAX_SEALS), SealProfile::seals,
+            ByteBufCodecs.map(HashMap::new, Identifier.STREAM_CODEC, SealEntry.STREAM_CODEC), SealProfile::seals,
             ByteBufCodecs.BOOL, SealProfile::active,
             SealProfile::new);
 

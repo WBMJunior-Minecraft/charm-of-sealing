@@ -61,6 +61,7 @@ public class CharmOfSealingItem extends Item {
         CharmOfSealing.sendRules(player);
         player.openMenu(new SimpleMenuProvider((id, inventory, p) -> new SealingMenu(id, inventory, hand),
                 Component.translatable("charmofsealing.menu.title")));
+        if (player.containerMenu instanceof SealingMenu menu) menu.sendHiddenStats();
     }
 
     /** How many seal lines the tooltip shows before it asks for Shift. */
