@@ -4,6 +4,7 @@ import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.components.AbstractWidget;
+import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.TitleScreen;
 import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
@@ -169,8 +170,20 @@ public final class ClientScreenTest implements ClientModInitializer {
                 check(lit(swimmingChip(screen)), "clicking a half-set preset seals the rest and lights it");
                 check(working(screen).containsKey(WATER_MOVEMENT), "the preset adds the stats that were missing");
                 check(SealEntry.ofCeiling(0.05).equals(working(screen).get(MOVEMENT_SPEED)), "the preset keeps the movement speed seal already set");
+                // The second search in one visit must not start with the first one's words.
+                call(screen, "openPicker");
+                ((EditBox) field(screen, "search")).setValue("luck");
+                call(screen, "showMain");
+                call(screen, "openPicker");
+                check(((EditBox) field(screen, "search")).getValue().isEmpty(), "the search box is empty when the picker opens again");
+                call(screen, "showMain");
                 // Attack damage is a stat the server never tells the client, so the screen needs help to show it.
+                // Closed first and opened a little later, or the server could still be closing the old screen.
                 mc.player.closeContainer();
+                step = 60;
+                wait = 10;
+            }
+            case 60 -> {
                 runOnServer(mc, player -> {
                     player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 1));
                     CharmOfSealingItem.openMenu(player, InteractionHand.MAIN_HAND);
