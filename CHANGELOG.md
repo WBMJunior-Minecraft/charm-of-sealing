@@ -1,5 +1,16 @@
 # Changelog
 
+## 3.0.2
+
+### Fixed
+- A steady seal no longer sends the stat to every nearby player over and over. Those updates also overwrote what your own game had just done, like starting to sprint.
+- A stat pushed past the game's own maximum by gear or other mods is capped at the limit you set. Before, 40 points of armor sealed at 25 came out at 27.8, and 150% knockback resistance sealed at 90% wasn't capped at all.
+- The screen shows your real attack damage (and the few other stats Minecraft keeps to the server). Before, it showed your bare-hand damage, and a new seal started from that.
+- A floor on a stat that is zero gives the floor you set, also when something else multiplies the stat.
+- A floor above the ceiling, on one charm or across two, no longer lifts a stat past the ceiling.
+- A charm edited by hand or made by a command can no longer raise a stat with a negative percentage, or stop its owner from joining by holding more than 512 seals.
+- `/charmofsealing reload` and starting the game no longer delete a mistyped value from the config file. It's reported and left there for you to fix.
+
 ## 3.0.1
 
 ### Fixed

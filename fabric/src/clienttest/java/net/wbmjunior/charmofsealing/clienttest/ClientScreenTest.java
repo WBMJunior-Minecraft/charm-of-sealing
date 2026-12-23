@@ -9,6 +9,9 @@ import net.minecraft.resources.ResourceLocation;
 import net.minecraft.server.level.ServerPlayer;
 import net.minecraft.world.Difficulty;
 import net.minecraft.world.InteractionHand;
+import net.minecraft.world.effect.MobEffectInstance;
+import net.minecraft.world.effect.MobEffects;
+import net.minecraft.world.entity.ai.attributes.Attributes;
 import net.minecraft.world.item.ItemStack;
 import net.minecraft.world.level.GameRules;
 import net.minecraft.world.level.GameType;
@@ -166,6 +169,30 @@ public final class ClientScreenTest implements ClientModInitializer {
                 check(lit(swimmingChip(screen)), "clicking a half-set preset seals the rest and lights it");
                 check(working(screen).containsKey(WATER_MOVEMENT), "the preset adds the stats that were missing");
                 check(SealEntry.ofCeiling(0.05).equals(working(screen).get(MOVEMENT_SPEED)), "the preset keeps the movement speed seal already set");
+                // Attack damage is a stat the server never tells the client, so the screen needs help to show it.
+                mc.player.closeContainer();
+                runOnServer(mc, player -> {
+                    player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 1));
+                    CharmOfSealingItem.openMenu(player, InteractionHand.MAIN_HAND);
+                });
+                step = 7;
+                wait = 20;
+            }
+            case 7 -> {
+                SealingScreen screen = screen(mc);
+                double real = onServer(mc, player -> player.getAttributeValue(Attributes.ATTACK_DAMAGE));
+                Object row = ((Map<?, ?>) field(screen, "byId")).get(ResourceLocation.withDefaultNamespace("attack_damage"));
+                Method unsealed = SealingScreen.class.getDeclaredMethod("unsealed", row.getClass());
+                unsealed.setAccessible(true);
+                double shown = (Double) unsealed.invoke(screen, row);
+                check(Math.abs(real - shown) < 1.0E-6, "the screen shows the real attack damage (" + real + ", not " + shown + ")");
+                screen.onClose();
+                step = 8;
+                wait = 20;
+            }
+            case 8 -> {
+                double after = mc.player.getAttributeValue(Attributes.ATTACK_DAMAGE);
+                check(Math.abs(after - 1.0) < 1.0E-6, "closing the screen puts the client's own attack damage back (" + after + ")");
                 finish(mc);
             }
             default -> {

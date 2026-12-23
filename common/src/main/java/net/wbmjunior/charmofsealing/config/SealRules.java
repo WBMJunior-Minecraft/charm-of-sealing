@@ -21,7 +21,7 @@ public record SealRules(boolean charmSlotOnly, boolean allowFloors, Set<Resource
     public static final StreamCodec<ByteBuf, SealRules> STREAM_CODEC = StreamCodec.composite(
             ByteBufCodecs.BOOL, SealRules::charmSlotOnly,
             ByteBufCodecs.BOOL, SealRules::allowFloors,
-            ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list(1024)), r -> List.<ResourceLocation>copyOf(r.unsealable()),
+            ResourceLocation.STREAM_CODEC.apply(ByteBufCodecs.list()), r -> List.<ResourceLocation>copyOf(r.unsealable()),
             (slot, floors, ids) -> new SealRules(slot, floors, new LinkedHashSet<>(ids)));
 
     /** The copy the server last sent to this client. Only the client reads it. */

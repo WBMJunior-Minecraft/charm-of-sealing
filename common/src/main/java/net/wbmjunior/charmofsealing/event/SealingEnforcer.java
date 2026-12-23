@@ -23,6 +23,7 @@ import java.util.HashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Objects;
 import java.util.Optional;
 import java.util.Set;
 import java.util.UUID;
@@ -32,19 +33,19 @@ import java.util.concurrent.ConcurrentHashMap;
  * Applies the seals of a player's switched-on charms every server tick. With several charms on, all of
  * their seals count and the strictest limit wins for each stat. Each sealed attribute gets one
  * transient modifier that pulls its value down to the ceiling (or up to a floor); the modifier is
- * recomputed each tick from the value without it, so the seal follows gear and effects. Stats the config
- * lists as unsealable are skipped, so their seals stop working as soon as they're added to the list.
+ * checked each tick and recomputed when the rest of the stat changed, so the seal follows gear and
+ * effects. Stats the config lists as unsealable are skipped, so their seals stop working as soon as
+ * they're added to the list.
  */
 public final class SealingEnforcer {
-    private static final Map<UUID, Map<ResourceLocation, Double>> APPLIED = new ConcurrentHashMap<>();
-    private static final double EPSILON = 1.0E-9;
+    private static final Map<UUID, Map<ResourceLocation, Applied>> APPLIED = new ConcurrentHashMap<>();
 
     private SealingEnforcer() {}
 
     public static void tick(Player player) {
         if (player.level().isClientSide()) return;
         SealProfile profile = activeProfile(player);
-        Map<ResourceLocation, Double> applied = APPLIED.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
+        Map<ResourceLocation, Applied> applied = APPLIED.computeIfAbsent(player.getUUID(), id -> new HashMap<>());
         if (!profile.active()) {
             if (!applied.isEmpty()) clearAll(player, applied);
             return;
@@ -102,43 +103,82 @@ public final class SealingEnforcer {
         APPLIED.remove(player.getUUID());
     }
 
-    private static void enforce(AttributeInstance instance, ResourceLocation attributeId, SealEntry entry, Map<ResourceLocation, Double> applied) {
+    /**
+     * What a seal was worked out from, the modifier it led to (null when the stat was within its limits) and
+     * the stat's value with it.
+     */
+    private record Applied(AttributeInstance instance, double base, Set<AttributeModifier> others, SealEntry entry,
+                           AttributeModifier modifier, double result) {}
+
+    private static void enforce(AttributeInstance instance, ResourceLocation attributeId, SealEntry entry, Map<ResourceLocation, Applied> applied) {
         ResourceLocation modifierId = modifierIdFor(attributeId);
-        if (instance.hasModifier(modifierId)) instance.removeModifier(modifierId);
-
-        double raw = instance.getValue();
-        Double target = null;
-        Optional<Double> ceiling = entry.effectiveCeiling(raw);
-        if (ceiling.isPresent() && raw > ceiling.get() + EPSILON) {
-            target = ceiling.get();
-        } else if (entry.floor().isPresent() && raw < entry.floor().get() - EPSILON) {
-            target = entry.floor().get();
+        AttributeModifier ours = instance.getModifier(modifierId);
+        Set<AttributeModifier> others = new HashSet<>(instance.getModifiers());
+        others.remove(ours);
+        // Leave the stat alone while nothing about it changed. Touching a modifier makes the game send the
+        // stat to every player nearby, and overwrites what the wearer's own game just did, like sprinting.
+        Applied last = applied.get(attributeId);
+        if (last != null && last.instance() == instance && last.base() == instance.getBaseValue()
+                && Objects.equals(last.modifier(), ours) && last.entry().equals(entry) && last.others().equals(others)
+                && last.result() == instance.getValue()) {
+            return;
         }
-
-        if (target == null) {
-            applied.remove(attributeId);
-        } else if (Math.abs(raw) < EPSILON) {
-            // A multiplier can't move zero, so add the difference instead.
-            instance.addTransientModifier(new AttributeModifier(modifierId, target, AttributeModifier.Operation.ADD_VALUE));
-            applied.put(attributeId, target);
-        } else {
-            double amount = target / raw - 1.0;
-            instance.addTransientModifier(new AttributeModifier(modifierId, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            double achieved = instance.getValue();
-            if (Math.abs(achieved - target) > EPSILON * Math.max(1.0, Math.abs(target))) {
-                // The attribute's range clamped the result; correct once using what was observed.
-                instance.removeModifier(modifierId);
-                double observed = achieved / raw;
-                if (Math.abs(observed) > EPSILON && Math.abs(1.0 + amount) > EPSILON) {
-                    amount = (1.0 + amount) * (target / raw) / observed - 1.0;
-                }
-                instance.addTransientModifier(new AttributeModifier(modifierId, amount, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL));
-            }
-            applied.put(attributeId, amount);
-        }
+        if (ours != null) instance.removeModifier(modifierId);
+        AttributeModifier modifier = modifierFor(instance, modifierId, entry, others);
+        if (modifier != null) instance.addTransientModifier(modifier);
+        applied.put(attributeId, new Applied(instance, instance.getBaseValue(), others, entry, modifier, instance.getValue()));
     }
 
-    private static void clearAll(Player player, Map<ResourceLocation, Double> applied) {
+    /** The modifier that brings the attribute to the seal's limit, or null when none is needed. Ours must be off. */
+    private static AttributeModifier modifierFor(AttributeInstance instance, ResourceLocation modifierId, SealEntry entry, Set<AttributeModifier> others) {
+        Attribute attribute = instance.getAttribute().value();
+        double raw = instance.getValue();
+        Optional<Double> limit = entry.target(raw);
+        if (limit.isEmpty()) return null;
+        // A limit outside the attribute's range (only a hand-edited charm has one) stops at the end of the range.
+        double target = attribute.sanitizeValue(limit.get());
+        if (!Double.isFinite(target) || Math.abs(target - raw) <= SealEntry.EPSILON) return null;
+
+        // The game adds everything up first and only then cuts the sum to the attribute's range, so the
+        // modifier has to be worked out from the sum: 40 armor counts as 30, but halving it gives 20.
+        double added = instance.getBaseValue();
+        double ofBase = 1.0;
+        double ofTotal = 1.0;
+        for (AttributeModifier other : others) {
+            switch (other.operation()) {
+                case ADD_VALUE -> added += other.amount();
+                case ADD_MULTIPLIED_BASE -> ofBase += other.amount();
+                case ADD_MULTIPLIED_TOTAL -> ofTotal *= 1.0 + other.amount();
+            }
+        }
+        double factor = ofBase * ofTotal;
+        double sum = added * factor;
+        // Another mod changed how this attribute adds up, so go by the value it gives.
+        if (Math.abs(attribute.sanitizeValue(sum) - raw) > SealEntry.EPSILON * Math.max(1.0, Math.abs(raw))) {
+            sum = raw;
+            factor = 1.0;
+        }
+        if (Math.abs(sum) > SealEntry.EPSILON) {
+            return new AttributeModifier(modifierId, target / sum - 1.0, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+        }
+        // A multiplier can't move zero, so add the difference, which the other multipliers then multiply.
+        if (Math.abs(factor) <= SealEntry.EPSILON) return null;
+        return new AttributeModifier(modifierId, target / factor, AttributeModifier.Operation.ADD_VALUE);
+    }
+
+    /** A copy of this attribute without the charm's modifier, or the attribute itself when it isn't sealed. */
+    public static AttributeInstance withoutSeal(AttributeInstance instance, ResourceLocation attributeId) {
+        ResourceLocation ours = modifierIdFor(attributeId);
+        if (!instance.hasModifier(ours)) return instance;
+        AttributeInstance copy = new AttributeInstance(instance.getAttribute(), i -> {});
+        copy.setBaseValue(instance.getBaseValue());
+        for (AttributeModifier modifier : instance.getModifiers()) {
+            if (!modifier.id().equals(ours)) copy.addTransientModifier(modifier);
+        }
+        return copy;
+    }
+
+    private static void clearAll(Player player, Map<ResourceLocation, Applied> applied) {
         applied.keySet().forEach(id -> removeModifier(player, id));
         applied.clear();
     }
