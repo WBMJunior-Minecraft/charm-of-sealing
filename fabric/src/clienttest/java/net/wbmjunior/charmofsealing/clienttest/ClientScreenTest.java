@@ -178,7 +178,12 @@ public final class ClientScreenTest implements ClientModInitializer {
                 check(((EditBox) field(screen, "search")).getValue().isEmpty(), "the search box is empty when the picker opens again");
                 call(screen, "showMain");
                 // Attack damage is a stat the server never tells the client, so the screen needs help to show it.
+                // Closed first and opened a little later, or the server could still be closing the old screen.
                 mc.player.closeContainer();
+                step = 60;
+                wait = 10;
+            }
+            case 60 -> {
                 runOnServer(mc, player -> {
                     player.addEffect(new MobEffectInstance(MobEffects.DAMAGE_BOOST, 600, 1));
                     CharmOfSealingItem.openMenu(player, InteractionHand.MAIN_HAND);
