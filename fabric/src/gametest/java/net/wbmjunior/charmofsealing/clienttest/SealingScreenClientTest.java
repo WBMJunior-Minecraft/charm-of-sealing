@@ -15,6 +15,8 @@ import net.minecraft.network.chat.Component;
 import net.minecraft.resources.Identifier;
 import net.minecraft.world.InteractionHand;
 import net.minecraft.world.entity.ai.attributes.Attributes;
+import net.wbmjunior.charmofsealing.CharmOfSealing;
+import net.wbmjunior.charmofsealing.config.CharmConfig;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
@@ -24,8 +26,11 @@ import org.slf4j.LoggerFactory;
 
 import java.lang.reflect.Field;
 import java.lang.reflect.Method;
+import java.util.ArrayList;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 
 /**
  * Opens the charm's screen in a real client and uses it the way a player would: real mouse moves and
@@ -144,6 +149,7 @@ public class SealingScreenClientTest implements FabricClientGameTest {
             ctx.waitTicks(2);
             keyboard(ctx, world);
             hiddenStats(ctx, world);
+            rulesChange(ctx, world);
             travel(ctx, world);
         }
         if (!failures.isEmpty()) throw new AssertionError("Charm of Sealing screen test failed: " + failures);
@@ -225,6 +231,49 @@ public class SealingScreenClientTest implements FabricClientGameTest {
         ctx.waitTicks(5);
         double after = ctx.computeOnClient(mc -> mc.player.getAttributeValue(Attributes.ATTACK_DAMAGE));
         check(ctx, Math.abs(after - 1.0) < 1.0E-6, "closing the screen puts the client's own attack damage back (" + after + ")");
+    }
+
+    /** The server's rules can change while the screen is open, as when someone else reloads the config. */
+    private static void rulesChange(ClientGameTestContext ctx, TestSingleplayerContext world) {
+        world.getServer().runCommand("clear @a");
+        world.getServer().runCommand("give @a charmofsealing:charm_of_sealing");
+        ctx.waitTicks(5);
+        open(ctx, world, null);
+        check(ctx, stats(ctx).containsKey(MAX_HEALTH), "max health can be sealed by default");
+        rules(world, "minecraft:max_health", true);
+        ctx.waitTicks(10);
+        check(ctx, !stats(ctx).containsKey(MAX_HEALTH) && stats(ctx).containsKey(MOVEMENT_SPEED),
+                "an open screen stops offering a stat the server no longer allows");
+        // And they change without the screen hearing of it before Save is pressed.
+        rules(world, "minecraft:movement_speed", false);
+        ctx.runOnClient(mc -> {
+            working(mc).put(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05));
+            working(mc).put(LUCK, SealEntry.ofCeiling(0.5));
+            call(mc, "recomputeDirty");
+        });
+        clickCentre(ctx, widget(ctx, "saveButton"), "the Save button");
+        ctx.waitTicks(10);
+        check(ctx, clientProfile(ctx).seals().keySet().equals(Set.of(LUCK)), "the server leaves out the stat it doesn't allow");
+        String shown = ctx.computeOnClient(mc -> working(mc).keySet().toString());
+        check(ctx, shown.equals(Set.of(LUCK).toString()), "the screen shows what was really saved (" + shown + ")");
+        check(ctx, !(Boolean) ctx.computeOnClient(mc -> call(mc, "dirty")), "and doesn't call it unsaved");
+        world.getServer().runOnServer(server -> CharmConfig.setForTest(new CharmConfig()));
+        ctx.runOnClient(mc -> mc.gui.setScreen(null));
+        ctx.waitTicks(3);
+    }
+
+    /** Changes the server's config to one unsealable stat, and tells the player only if asked to. */
+    private static void rules(TestSingleplayerContext world, String unsealable, boolean tell) {
+        world.getServer().runOnServer(server -> {
+            var config = new CharmConfig();
+            config.unsealableStats = new ArrayList<>(List.of(unsealable));
+            CharmConfig.setForTest(config);
+            if (tell) CharmOfSealing.sendRules(server.getPlayerList().getPlayers().get(0));
+        });
+    }
+
+    private static Map<?, ?> stats(ClientGameTestContext ctx) {
+        return (Map<?, ?>) field(ctx, "byId");
     }
 
     /** The wearer's own game must know about the seal after a portal and after dying, or they'd move at the wrong speed. */
