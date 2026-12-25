@@ -74,6 +74,9 @@ final class EdgeCases {
             join();
             wear(Map.of(id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.05), id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(10.0)));
         });
+        everyStat();
+        test.then(3, "a plain charm again", () ->
+                wear(Map.of(id(Attributes.MOVEMENT_SPEED), SealEntry.ofCeiling(0.05), id(Attributes.MAX_HEALTH), SealEntry.ofCeiling(10.0))));
         test.then(10, "steady seal", () -> attributePackets());
         test.then(40, "steady seal, 40 ticks later", () -> {
             int packets = attributePackets().size();
@@ -166,8 +169,11 @@ final class EdgeCases {
                     for (AttributeModifier m : snapshot.modifiers()) shown += m.amount();
                 }
             }
-            test.check("opening the charm tells the client its real attack damage, which the game never sends (" + shown + ")",
-                    shown != null && Math.abs(shown - 8.0) < 1.0E-6);
+            // Apothic Attributes makes the game send it to everyone, and then the charm has nothing to add.
+            if (!Attributes.ATTACK_DAMAGE.value().isClientSyncable()) {
+                test.check("opening the charm tells the client its real attack damage, which the game never sends (" + shown + ")",
+                        shown != null && Math.abs(shown - 8.0) < 1.0E-6);
+            }
             carol.closeContainer();
             clear(Attributes.ATTACK_DAMAGE);
             server.getCommands().performPrefixedCommand(server.createCommandSourceStack(),
@@ -205,6 +211,62 @@ final class EdgeCases {
             test.checkNear("seals are gone after dying and losing the charm", value(Attributes.MOVEMENT_SPEED), 0.1);
             test.checkNear("and max health is back to 20", value(Attributes.MAX_HEALTH), 20.0);
         });
+    }
+
+    /** Seals every stat the player has, those of other mods included, first at half and then at a set value, boosted and not. */
+    private void everyStat() {
+        Map<Identifier, Double> plain = new HashMap<>();
+        for (boolean boosted : new boolean[] {false, true}) {
+            String when = boosted ? "with a boost" : "as it is";
+            Map<Identifier, Double> before = new HashMap<>();
+            Map<Identifier, SealEntry> limits = new HashMap<>();
+            test.then(3, "every stat " + when + ": no seal", () -> wear(Map.of()));
+            test.then(3, "every stat " + when + ": seal at half", () -> {
+                for (AttributeCatalog.Entry stat : AttributeCatalog.forPlayer(carol)) {
+                    if (!boosted) plain.put(stat.id(), value(stat.holder()));
+                    if (boosted && !stat.isBoolean()) {
+                        other(stat.holder(), OTHER, 0.7, AttributeModifier.Operation.ADD_VALUE);
+                        other(stat.holder(), OTHER_2, 0.5, AttributeModifier.Operation.ADD_MULTIPLIED_TOTAL);
+                    }
+                    before.put(stat.id(), value(stat.holder()));
+                    limits.put(stat.id(), stat.isBoolean() ? SealEntry.ofCeiling(0.0) : SealEntry.ofRatio(0.5));
+                }
+                wear(limits);
+            });
+            test.then(3, "every stat " + when + ": sealed at half", () -> {
+                checkEvery(when + ", at 50%", before, limits);
+                for (AttributeCatalog.Entry stat : AttributeCatalog.forPlayer(carol)) {
+                    double from = Math.max(stat.min(), -10.0);
+                    limits.put(stat.id(), SealEntry.ofCeiling(stat.isBoolean() ? 0.0 : from + (before.get(stat.id()) - from) * 0.3));
+                }
+                wear(limits);
+            });
+            test.then(3, "every stat " + when + ": sealed at a value", () -> {
+                checkEvery(when + ", at a set value", before, limits);
+                for (AttributeCatalog.Entry stat : AttributeCatalog.forPlayer(carol)) clear(stat.holder());
+                wear(Map.of());
+            });
+            test.then(3, "every stat " + when + ": free again", () -> {
+                List<String> wrong = new ArrayList<>();
+                for (AttributeCatalog.Entry stat : AttributeCatalog.forPlayer(carol)) {
+                    double now = value(stat.holder());
+                    if (Math.abs(now - plain.get(stat.id())) > 1.0E-6) wrong.add(stat.id() + " " + now + ", not " + plain.get(stat.id()));
+                }
+                test.check("every stat " + when + " comes back when its seal goes " + wrong, wrong.isEmpty());
+                carol.setHealth(carol.getMaxHealth());
+            });
+        }
+    }
+
+    private void checkEvery(String what, Map<Identifier, Double> before, Map<Identifier, SealEntry> limits) {
+        List<String> wrong = new ArrayList<>();
+        for (AttributeCatalog.Entry stat : AttributeCatalog.forPlayer(carol)) {
+            double unsealed = before.get(stat.id());
+            double expected = stat.holder().value().sanitizeValue(limits.get(stat.id()).target(unsealed).orElse(unsealed));
+            double now = value(stat.holder());
+            if (Math.abs(now - expected) > 1.0E-6 * Math.max(1.0, Math.abs(expected))) wrong.add(stat.id() + " " + now + ", not " + expected + " (from " + unsealed + ")");
+        }
+        test.check("all " + before.size() + " stats are held " + what + " " + wrong, wrong.isEmpty());
     }
 
     /** A damaged config file must never be overwritten: what's in it is the owner's work. */

@@ -19,6 +19,11 @@ public final class Charms {
         return find(player, stack -> true, false);
     }
 
+    /** The first charm the player carries that this accepts, wherever it is. */
+    public static Optional<ItemStack> find(Player player, Predicate<ItemStack> filter) {
+        return find(player, filter, false);
+    }
+
     /**
      * Every switched-on charm in a place where charms work. All of their seals apply together, the
      * strictest limit winning for each stat. With the config's charmWorksFrom set to "charm_slot", only
