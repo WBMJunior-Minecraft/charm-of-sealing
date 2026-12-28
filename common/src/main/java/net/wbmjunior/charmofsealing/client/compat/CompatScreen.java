@@ -10,30 +10,21 @@ import net.minecraft.network.chat.Component;
  * mouse and key calls into 26.x-style events.
  */
 public abstract class CompatScreen extends Screen {
-    private Gfx frame;
-
     protected CompatScreen(Component title) {
         super(title);
     }
 
     @Override
     public void renderBackground(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
-        super.renderBackground(g, mouseX, mouseY, partialTick);
-        drawBackground(gfx(g), mouseX, mouseY);
+        // Dimmed but not blurred, like the game's own item screens: the game goes on behind this one.
+        renderTransparentBackground(g);
+        drawBackground(new Gfx(g), mouseX, mouseY);
     }
 
     @Override
     public void render(GuiGraphics g, int mouseX, int mouseY, float partialTick) {
         super.render(g, mouseX, mouseY, partialTick);
-        Gfx gfx = gfx(g);
-        drawForeground(gfx, mouseX, mouseY);
-        gfx.drawTooltip(font);
-        frame = null;
-    }
-
-    private Gfx gfx(GuiGraphics g) {
-        if (frame == null || frame.graphics() != g) frame = new Gfx(g);
-        return frame;
+        drawForeground(new Gfx(g), mouseX, mouseY);
     }
 
     protected abstract void drawBackground(Gfx g, int mouseX, int mouseY);

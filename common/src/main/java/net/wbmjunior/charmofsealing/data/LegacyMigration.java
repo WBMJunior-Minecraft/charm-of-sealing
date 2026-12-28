@@ -28,7 +28,9 @@ public final class LegacyMigration {
         if (CharmOfSealing.platform == null) return;
         Optional<PlayerSealingData> data = CharmOfSealing.platform.legacyData(player);
         if (data.isEmpty() || data.get().isEmpty()) return;
-        Optional<ItemStack> charm = Charms.find(player);
+        // Any charm that was on put the caps in force, so they go onto that one when there are several.
+        Optional<ItemStack> charm = Charms.find(player, stack -> readLegacyActive(stack, CharmOfSealingItem.isActive(stack)))
+                .or(() -> Charms.find(player));
         if (charm.isEmpty()) return;
         PlayerSealingData legacy = data.get();
         ItemStack stack = charm.get();

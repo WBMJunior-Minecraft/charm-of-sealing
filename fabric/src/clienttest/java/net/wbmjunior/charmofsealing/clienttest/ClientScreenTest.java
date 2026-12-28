@@ -1,8 +1,11 @@
 package net.wbmjunior.charmofsealing.clienttest;
 
+import com.mojang.blaze3d.platform.NativeImage;
 import net.fabricmc.api.ClientModInitializer;
 import net.fabricmc.fabric.api.client.event.lifecycle.v1.ClientTickEvents;
 import net.minecraft.client.Minecraft;
+import net.minecraft.client.MouseHandler;
+import net.minecraft.client.Screenshot;
 import net.minecraft.client.gui.components.AbstractWidget;
 import net.minecraft.client.gui.components.EditBox;
 import net.minecraft.client.gui.screens.TitleScreen;
@@ -22,6 +25,7 @@ import net.minecraft.world.level.levelgen.WorldOptions;
 import net.minecraft.world.level.levelgen.presets.WorldPresets;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.client.screen.SealingScreen;
+import net.wbmjunior.charmofsealing.config.CharmConfig;
 import net.wbmjunior.charmofsealing.data.SealEntry;
 import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.item.CharmOfSealingItem;
@@ -34,6 +38,7 @@ import java.util.ArrayList;
 import java.util.List;
 import java.util.Map;
 import java.util.Optional;
+import java.util.Set;
 import java.util.concurrent.atomic.AtomicReference;
 
 /**
@@ -46,10 +51,13 @@ public final class ClientScreenTest implements ClientModInitializer {
     private static final Logger LOG = LoggerFactory.getLogger("Charm of Sealing client test");
     private static final ResourceLocation MAX_HEALTH = ResourceLocation.withDefaultNamespace("max_health");
     private static final ResourceLocation MOVEMENT_SPEED = ResourceLocation.withDefaultNamespace("movement_speed");
+    private static final ResourceLocation LUCK = ResourceLocation.withDefaultNamespace("luck");
     private static final ResourceLocation WATER_MOVEMENT = ResourceLocation.withDefaultNamespace("water_movement_efficiency");
 
     private final List<String> failures = new ArrayList<>();
     private int step;
+    private boolean[] blurred;
+    private int[] pointed;
     private int wait;
     private int ticks;
 
@@ -90,6 +98,10 @@ public final class ClientScreenTest implements ClientModInitializer {
                     mc.setScreen(new TitleScreen());
                     return;
                 }
+                List<String> packs = mc.getResourcePackRepository().getAvailablePacks().stream()
+                        .filter(pack -> pack.getId().contains(CharmOfSealing.MOD_ID) && !pack.getCompatibility().isCompatible())
+                        .map(pack -> pack.getId() + " is " + pack.getCompatibility()).toList();
+                check(packs.isEmpty(), "the game takes the mod's resources as made for this version " + packs);
                 LevelSettings settings = new LevelSettings("charm-clienttest", GameType.SURVIVAL, false, Difficulty.PEACEFUL,
                         true, new GameRules(), WorldDataConfiguration.DEFAULT);
                 mc.createWorldOpenFlows().createFreshLevel("charm-clienttest", settings, new WorldOptions(1L, false, false),
@@ -206,11 +218,116 @@ public final class ClientScreenTest implements ClientModInitializer {
             case 8 -> {
                 double after = mc.player.getAttributeValue(Attributes.ATTACK_DAMAGE);
                 check(Math.abs(after - 1.0) < 1.0E-6, "closing the screen puts the client's own attack damage back (" + after + ")");
+                runOnServer(mc, player -> player.setItemInHand(InteractionHand.MAIN_HAND, new ItemStack(CharmOfSealing.charm.get())));
+                step = 79;
+                wait = 10;
+            }
+            case 79 -> {
+                runOnServer(mc, player -> CharmOfSealingItem.openMenu(player, InteractionHand.MAIN_HAND));
+                step = 80;
+                wait = 20;
+            }
+            case 80 -> {
+                // The server's rules change while the screen is open, as when someone else reloads the config.
+                SealingScreen screen = screen(mc);
+                check(stats(screen).containsKey(MAX_HEALTH), "max health can be sealed by default");
+                rules(mc, "minecraft:max_health", true);
+                step = 81;
+                wait = 20;
+            }
+            case 81 -> {
+                SealingScreen screen = screen(mc);
+                check(!stats(screen).containsKey(MAX_HEALTH) && stats(screen).containsKey(MOVEMENT_SPEED),
+                        "an open screen stops offering a stat the server no longer allows");
+                // And they change without the screen hearing of it before Save is pressed.
+                rules(mc, "minecraft:movement_speed", false);
+                working(screen).put(MOVEMENT_SPEED, SealEntry.ofCeiling(0.05));
+                working(screen).put(LUCK, SealEntry.ofCeiling(0.5));
+                call(screen, "recomputeDirty");
+                click(screen, "saveButton");
+                step = 82;
+                wait = 20;
+            }
+            case 82 -> {
+                SealingScreen screen = screen(mc);
+                check(screen.getMenu().profile().seals().keySet().equals(Set.of(LUCK)), "the server leaves out the stat it doesn't allow");
+                check(working(screen).keySet().equals(Set.of(LUCK)), "the screen shows what was really saved (" + working(screen).keySet() + ")");
+                check(!(Boolean) call(screen, "dirty"), "and doesn't call it unsaved");
+                boolean[] blurred = new boolean[1];
+                this.blurred = blurred;
+                mc.setScreen(new SealingScreen(screen.getMenu(), mc.player.getInventory(), screen.getTitle()) {
+                    @Override
+                    protected void renderBlurredBackground(float partialTick) {
+                        blurred[0] = true;
+                        super.renderBlurredBackground(partialTick);
+                    }
+                });
+                step = 83;
+                wait = 20;
+            }
+            case 83 -> {
+                check(!blurred[0], "the world behind the screen stays sharp, as with the game's own item screens");
+                CharmConfig.setForTest(new CharmConfig());
+                // The pointer on the first seal in the list, which should say what the seal does.
+                AbstractWidget list = (AbstractWidget) field(screen(mc), "sealList");
+                point(mc, list.getX() + 20, list.getY() + 4);
+                step = 84;
+                wait = 5;
+            }
+            case 84 -> {
+                AbstractWidget list = (AbstractWidget) field(screen(mc), "sealList");
+                pointed = above(mc, list.getX() + 20, list.getY() + 4);
+                point(mc, 1, 1);
+                step = 85;
+                wait = 5;
+            }
+            case 85 -> {
+                AbstractWidget list = (AbstractWidget) field(screen(mc), "sealList");
+                int[] plain = above(mc, list.getX() + 20, list.getY() + 4);
+                int changed = 0;
+                for (int i = 0; i < plain.length; i++) if (plain[i] != pointed[i]) changed++;
+                check(changed > plain.length / 2, "pointing at a seal in the list shows what it does (" + changed + " of " + plain.length + " pixels)");
                 finish(mc);
             }
             default -> {
             }
         }
+    }
+
+    /** Moves the game's pointer to this spot on the screen, in the screen's own units. */
+    private static void point(Minecraft mc, int x, int y) throws Exception {
+        double scale = mc.getWindow().getGuiScale();
+        for (String axis : new String[] {"xpos", "ypos"}) {
+            Field f = MouseHandler.class.getDeclaredField(axis);
+            f.setAccessible(true);
+            f.setDouble(mc.mouseHandler, (axis.equals("xpos") ? x : y) * scale);
+        }
+    }
+
+    /** What the last frame shows just above and to the right of a spot, where the game puts tooltips. */
+    private static int[] above(Minecraft mc, int x, int y) {
+        int scale = (int) mc.getWindow().getGuiScale();
+        try (NativeImage image = Screenshot.takeScreenshot(mc.getMainRenderTarget())) {
+            int w = 26 * scale;
+            int h = 9 * scale;
+            int[] out = new int[w * h];
+            for (int i = 0; i < out.length; i++) out[i] = image.getPixelRGBA((x + 14) * scale + i % w, (y - 14) * scale + i / w);
+            return out;
+        }
+    }
+
+    /** Changes the server's config to one unsealable stat, and tells the player only if asked to. */
+    private static void rules(Minecraft mc, String unsealable, boolean tell) {
+        runOnServer(mc, player -> {
+            var config = new CharmConfig();
+            config.unsealableStats = new ArrayList<>(List.of(unsealable));
+            CharmConfig.setForTest(config);
+            if (tell) CharmOfSealing.sendRules(player);
+        });
+    }
+
+    private static Map<?, ?> stats(SealingScreen screen) throws Exception {
+        return (Map<?, ?>) field(screen, "byId");
     }
 
     private void finish(Minecraft mc) {

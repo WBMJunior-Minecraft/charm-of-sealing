@@ -1,8 +1,10 @@
 package net.wbmjunior.charmofsealing.client.compat;
 
 import java.util.List;
+import net.minecraft.client.Minecraft;
 import net.minecraft.client.gui.Font;
 import net.minecraft.client.gui.GuiGraphics;
+import net.minecraft.client.gui.screens.Screen;
 import net.minecraft.network.chat.Component;
 import net.minecraft.util.FormattedCharSequence;
 
@@ -12,15 +14,9 @@ import net.minecraft.util.FormattedCharSequence;
  */
 public final class Gfx {
     private final GuiGraphics g;
-    private List<FormattedCharSequence> tooltip;
-    private int tooltipX, tooltipY;
 
     public Gfx(GuiGraphics g) {
         this.g = g;
-    }
-
-    public GuiGraphics graphics() {
-        return g;
     }
 
     public void text(Font font, Component text, int x, int y, int colour, boolean shadow) {
@@ -51,15 +47,9 @@ public final class Gfx {
         g.disableScissor();
     }
 
-    /** Remembers a tooltip. CompatScreen draws it last, above everything else. */
+    /** Hands the tooltip to the open screen, which draws it last. Widgets draw with a Gfx of their own, so it can't be kept here. */
     public void setTooltipForNextFrame(Font font, List<FormattedCharSequence> lines, int x, int y) {
-        tooltip = lines;
-        tooltipX = x;
-        tooltipY = y;
-    }
-
-    void drawTooltip(Font font) {
-        if (tooltip != null) g.renderTooltip(font, tooltip, tooltipX, tooltipY);
-        tooltip = null;
+        Screen screen = Minecraft.getInstance().screen;
+        if (screen != null) screen.setTooltipForNextRenderPass(lines);
     }
 }
