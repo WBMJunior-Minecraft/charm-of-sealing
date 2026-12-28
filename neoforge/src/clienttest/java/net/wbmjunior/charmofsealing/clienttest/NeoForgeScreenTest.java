@@ -136,7 +136,13 @@ public final class NeoForgeScreenTest {
                 later(() -> { sh("xdotool", "key", "Escape"); Thread.sleep(150); sh("xdotool", "key", "Delete"); });
                 next(12);
             }
-            case 9 -> { check(working(s).isEmpty(), "Delete removes the selected seal"); key("ctrl+f"); next(8); }
+            case 9 -> {
+                // On a busy machine the two key presses can take longer than the wait above to arrive.
+                if (!working(s).isEmpty() && stuck < 20 * 10) return;
+                check(working(s).isEmpty(), "Delete removes the selected seal");
+                key("ctrl+f");
+                next(8);
+            }
             case 10 -> { check("PICK".equals(f(s, "view").toString()), "Ctrl+F opens the stat picker"); type("movement_speed"); next(8); }
             case 11 -> { shot("4-search"); key("Return"); next(8); }
             case 12 -> {

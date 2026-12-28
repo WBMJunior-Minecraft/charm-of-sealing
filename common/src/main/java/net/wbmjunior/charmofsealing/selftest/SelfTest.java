@@ -525,6 +525,8 @@ public final class SelfTest {
             CompoundTag custom = new CompoundTag();
             custom.putBoolean(LegacyMigration.LEGACY_ACTIVE_TAG, true);
             old.set(DataComponents.CUSTOM_DATA, CustomData.of(custom));
+            // A second charm that was off, in front of the one that was on.
+            player.getInventory().setItem(2, new ItemStack(CharmOfSealing.charm.get()));
             player.getInventory().setItem(5, old);
             CharmOfSealing.platform.setLegacyData(player, new PlayerSealingData(Map.of(
                     Identifier.withDefaultNamespace("generic.max_health"), 8.0)));
@@ -536,6 +538,7 @@ public final class SelfTest {
         SealProfile profile = CharmOfSealingItem.profile(moved);
         check("old per-player caps move onto the charm on join", profile.ceiling(Identifier.withDefaultNamespace("max_health")).equals(Optional.of(8.0)));
         check("the old on/off switch carries over", profile.active());
+        check("with two old charms, the caps go onto the one that was on", CharmOfSealingItem.profile(bob.getInventory().getItem(2)).seals().isEmpty());
         check("the old per-player data is cleared", CharmOfSealing.platform.legacyData(bob).map(PlayerSealingData::isEmpty).orElse(true));
         checkNear("the moved caps apply", value(bob, Attributes.MAX_HEALTH), 8.0);
     }

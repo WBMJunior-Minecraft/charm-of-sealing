@@ -20,6 +20,7 @@ import net.wbmjunior.charmofsealing.client.compat.GuiCompat;
 import net.wbmjunior.charmofsealing.config.CharmConfig;
 import net.wbmjunior.charmofsealing.config.SealRules;
 import net.wbmjunior.charmofsealing.data.SealEntry;
+import net.wbmjunior.charmofsealing.data.SealProfile;
 import net.wbmjunior.charmofsealing.event.SealingEnforcer;
 import net.wbmjunior.charmofsealing.menu.SealingMenu;
 import net.wbmjunior.charmofsealing.network.ToggleCharmPayload;
@@ -121,6 +122,10 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
     private ChipButton toggleButton;
     private String toggleTipFor;
     private boolean savedBeforeTurningOn;
+    /** What the server last said is on the charm. Every answer is a new object, also when nothing changed. */
+    private SealProfile seen = SealProfile.EMPTY;
+    /** How many seals the last save sent, until the server answers. -1 when no answer is due. */
+    private int awaitedSeals = -1;
     private final List<ChipButton> presetChips = new ArrayList<>();
     private ChipButton addButton;
     private AttributeList sealList;
@@ -185,11 +190,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         if (!started) {
             started = true;
             CharmConfig.refreshClient();
-            for (AttributeCatalog.Entry e : AttributeCatalog.forPlayer(minecraft.player)) {
-                Row row = new Row(e);
-                all.add(row);
-                byId.put(e.id(), row);
-            }
+            loadStats();
+            seen = menu.profile();
             working.putAll(menu.profile().seals());
             lastSaved.putAll(menu.profile().seals());
             lastActive = menu.profile().active();
@@ -367,6 +369,17 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             setInitialFocus(ceilingBox);
         } else {
             setInitialFocus(sealList);
+        }
+    }
+
+    /** Lists the stats that can be sealed under the server's rules. */
+    private void loadStats() {
+        all.clear();
+        byId.clear();
+        for (AttributeCatalog.Entry e : AttributeCatalog.forPlayer(minecraft.player)) {
+            Row row = new Row(e);
+            all.add(row);
+            byId.put(e.id(), row);
         }
     }
 
@@ -955,6 +968,7 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         CharmOfSealing.platform.sendToServer(new UpdateSealsPayload(menu.hand(), new HashMap<>(working)));
         lastSaved.clear();
         lastSaved.putAll(working);
+        awaitedSeals = working.size();
         int dropped = blank.size();
         blank.clear();
         confirmingClose = false;
@@ -963,6 +977,40 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
         Component msg = Component.translatable("charmofsealing.screen.flash.saved", working.size());
         if (dropped > 0) msg = msg.copy().append(" ").append(Component.translatable("charmofsealing.screen.flash.saved_blank", dropped));
         say(msg, COL_ON);
+    }
+
+    /**
+     * Takes over what the server has on the charm. It can differ from what was sent: the server leaves out
+     * stats its config doesn't allow. Changes made here since the last save stay.
+     */
+    private void followCharm() {
+        seen = menu.profile();
+        Map<Identifier, SealEntry> onCharm = seen.seals();
+        Set<Identifier> ids = new HashSet<>(lastSaved.keySet());
+        ids.addAll(onCharm.keySet());
+        for (Identifier id : ids) {
+            if (!Objects.equals(working.get(id), lastSaved.get(id))) continue;
+            if (onCharm.containsKey(id)) working.put(id, onCharm.get(id));
+            else working.remove(id);
+        }
+        boolean changed = !lastSaved.equals(onCharm);
+        lastSaved.clear();
+        lastSaved.putAll(onCharm);
+        if (awaitedSeals >= 0 && awaitedSeals != onCharm.size()) {
+            say(Component.translatable("charmofsealing.screen.flash.saved", onCharm.size()), COL_WARN);
+        }
+        awaitedSeals = -1;
+        if (!changed) return;
+        refreshSeals(false);
+        syncEditor();
+    }
+
+    /** The server's config was reloaded while the screen is open: list the stats it allows now and lay the screen out again. */
+    private void followRules() {
+        loadStats();
+        selected = selected == null ? null : byId.get(selected.entry.id());
+        picked = picked == null ? null : byId.get(picked.entry.id());
+        rebuildWidgets();
     }
 
     private void undo() {
@@ -1023,6 +1071,8 @@ public class SealingScreen extends CompatScreen implements MenuAccess<SealingMen
             return;
         }
         if (flashTicks > 0 && --flashTicks == 0) flash = null;
+        if (!SealRules.client().equals(rules)) followRules();
+        if (menu.profile() != seen) followCharm();
         boolean active = menu.profile().active();
         if (active != lastActive) {
             lastActive = active;

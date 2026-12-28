@@ -1,5 +1,11 @@
 # Changelog
 
+## 3.0.3
+
+### Fixed
+- When the server's settings are reloaded while the charm's screen is open, the screen follows along: it stops offering stats that can't be sealed any more, and after Save it shows the seals that are really on the charm. Before, it listed a refused seal as saved.
+- Updating from version 1.0.0 with several charms in your inventory puts your old limits on the charm that was on. Before, they went onto the first charm, so your seals could stop working.
+
 ## 3.0.2
 
 ### Fixed
