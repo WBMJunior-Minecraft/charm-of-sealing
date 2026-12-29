@@ -15,6 +15,7 @@ import net.neoforged.fml.ModLoader;
 import net.neoforged.fml.ModLoadingIssue;
 import net.neoforged.fml.common.Mod;
 import net.neoforged.neoforge.client.event.ClientTickEvent;
+import net.neoforged.neoforge.client.event.RenderFrameEvent;
 import net.neoforged.neoforge.common.NeoForge;
 import net.wbmjunior.charmofsealing.CharmOfSealing;
 import net.wbmjunior.charmofsealing.client.screen.SealingScreen;
@@ -28,6 +29,7 @@ import java.lang.reflect.Field;
 import java.lang.reflect.Method;
 import java.nio.file.Path;
 import java.util.*;
+import java.util.concurrent.atomic.AtomicInteger;
 import java.util.function.Consumer;
 import java.util.function.Function;
 
@@ -42,15 +44,22 @@ public final class NeoForgeScreenTest {
     private static final Identifier SPEED = Identifier.withDefaultNamespace("movement_speed");
     private static final int ROW_H = 14;
     private final List<String> failures = new ArrayList<>();
-    private int step, wait, ticks, stuck, passed;
+    private int step, wait, ticks, stuck, passed, frames, framesSeen;
     private String window;
     private boolean started;
 
-    public NeoForgeScreenTest() { NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick(Minecraft.getInstance())); }
+    public NeoForgeScreenTest() {
+        NeoForge.EVENT_BUS.addListener(ClientTickEvent.Post.class, e -> tick(Minecraft.getInstance()));
+        NeoForge.EVENT_BUS.addListener(RenderFrameEvent.Post.class, e -> frames++);
+    }
 
     private void tick(Minecraft mc) {
         ticks++;
         if (step == 99) return;
+        // The game reads the mouse and keyboard once per frame. After a hiccup, like taking a screenshot, it runs up
+        // to ten ticks in one frame, so a wait counts one tick per frame, and only once the input has been sent.
+        if (UNSENT.get() > 0 || frames == framesSeen) return;
+        framesSeen = frames;
         if (wait > 0) { wait--; return; }
         int before = step;
         try {
@@ -137,8 +146,6 @@ public final class NeoForgeScreenTest {
                 next(12);
             }
             case 9 -> {
-                // On a busy machine the two key presses can take longer than the wait above to arrive.
-                if (!working(s).isEmpty() && stuck < 20 * 10) return;
                 check(working(s).isEmpty(), "Delete removes the selected seal");
                 key("ctrl+f");
                 next(8);
@@ -263,7 +270,13 @@ public final class NeoForgeScreenTest {
 
     private interface Job { void run() throws Exception; }
     private static final java.util.concurrent.ExecutorService INPUT = java.util.concurrent.Executors.newSingleThreadExecutor(r -> { Thread t = new Thread(r, "input"); t.setDaemon(true); return t; });
-    private static void later(Job job) { INPUT.submit(() -> { try { Thread.sleep(80); job.run(); } catch (Exception e) { LOG.error("CHARM CLIENTTEST input", e); } }); }
+    private static final AtomicInteger UNSENT = new AtomicInteger();
+    private static void later(Job job) {
+        UNSENT.incrementAndGet();
+        INPUT.submit(() -> {
+            try { Thread.sleep(80); job.run(); } catch (Exception e) { LOG.error("CHARM CLIENTTEST input", e); } finally { UNSENT.decrementAndGet(); }
+        });
+    }
 
     private static void shot(String name) { try { sh("import", "-window", "root", Path.of("shot-" + name + ".png").toAbsolutePath().toString()); } catch (Exception e) { LOG.warn("no screenshot {}", name, e); } }
 
